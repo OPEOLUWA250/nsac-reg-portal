@@ -16,6 +16,8 @@ export const MEDIA_ACCREDITATION_COPY: Record<
     professionalAddress: string;
     city: string;
     country: string;
+    countryPlaceholder: string;
+    noCountry: string;
     supportingDocuments: string;
     pressCard: string;
     pressCardHint: string;
@@ -44,6 +46,7 @@ export const MEDIA_ACCREDITATION_COPY: Record<
     invalidEmail: string;
     invalidUrl: string;
     invalidChoice: string;
+    invalidCountry: string;
     tooLong: string;
     invalidFile: string;
     fileSize: string;
@@ -70,6 +73,8 @@ export const MEDIA_ACCREDITATION_COPY: Record<
     professionalAddress: "Professional address",
     city: "City",
     country: "Country",
+    countryPlaceholder: "Search or select a country",
+    noCountry: "No countries match “{query}”.",
     supportingDocuments: "Supporting documents",
     pressCard: "Valid press card",
     pressCardHint: "Upload a clear image or PDF. Maximum file size: 2 MB.",
@@ -98,6 +103,7 @@ export const MEDIA_ACCREDITATION_COPY: Record<
     invalidEmail: "Enter a valid email address.",
     invalidUrl: "Enter a valid web address, for example example.com.",
     invalidChoice: "Choose Yes or No.",
+    invalidCountry: "Choose a country from the list.",
     tooLong: "This answer is too long.",
     invalidFile: "Choose a JPG, PNG, WebP or PDF file no larger than 2 MB.",
     fileSize: "The selected file is too large. Maximum file size: 2 MB.",
@@ -123,6 +129,8 @@ export const MEDIA_ACCREDITATION_COPY: Record<
     professionalAddress: "Adresse professionnelle",
     city: "Ville",
     country: "Pays",
+    countryPlaceholder: "Rechercher ou sélectionner un pays",
+    noCountry: "Aucun pays ne correspond à « {query} ».",
     supportingDocuments: "Documents justificatifs",
     pressCard: "Carte de presse valide",
     pressCardHint: "Téléversez une image nette ou un PDF. Taille maximale : 2 Mo.",
@@ -151,6 +159,7 @@ export const MEDIA_ACCREDITATION_COPY: Record<
     invalidEmail: "Saisissez une adresse e-mail valide.",
     invalidUrl: "Saisissez une adresse web valide, par exemple exemple.com.",
     invalidChoice: "Choisissez Oui ou Non.",
+    invalidCountry: "Sélectionnez un pays dans la liste.",
     tooLong: "Cette réponse est trop longue.",
     invalidFile: "Choisissez un fichier JPG, PNG, WebP ou PDF de 2 Mo maximum.",
     fileSize: "Le fichier sélectionné est trop volumineux. Taille maximale : 2 Mo.",

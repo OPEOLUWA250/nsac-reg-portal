@@ -13,11 +13,13 @@ import {
   linkClass,
 } from "@/components/ui";
 import Link from "next/link";
+import CountryCombobox from "@/components/CountryCombobox";
 import { setSiteLanguage, useSiteLanguage, type SiteLanguage } from "@/lib/site-language";
 import { MEDIA_ACCREDITATION_COPY } from "@/lib/media-accreditation-copy";
 import { MEDIA_DOCUMENT_MAX_BYTES, MEDIA_DOCUMENT_MIME_TYPES } from "@/lib/media-accreditation";
 import { EVENT_INFO } from "@/lib/event-info";
 import { shrinkPhoto } from "@/lib/shrink-photo";
+import { COUNTRY_CODES } from "@/lib/countries";
 
 declare global {
   interface Window {
@@ -41,6 +43,7 @@ const ERROR_TEXT: Record<string, keyof (typeof MEDIA_ACCREDITATION_COPY)["en"]> 
   invalid_email: "invalidEmail",
   invalid_url: "invalidUrl",
   invalid_choice: "invalidChoice",
+  invalid_country: "invalidCountry",
   too_long: "tooLong",
   invalid_file: "invalidFile",
   file_too_large: "fileSize",
@@ -59,12 +62,24 @@ export default function MediaAccreditationForm({ turnstileSiteKey }: Props) {
   const turnstileToken = useRef("");
   const [attendedBefore, setAttendedBefore] = useState<Answer>("");
   const [coveredSpaceIndustry, setCoveredSpaceIndustry] = useState<Answer>("");
+  const [country, setCountry] = useState("");
+  const [residenceCountry, setResidenceCountry] = useState("");
+  const [nationality, setNationality] = useState("");
+  const [countryOptions, setCountryOptions] = useState<{ code: string; name: string }[]>([]);
   const [pressCard, setPressCard] = useState<File | null>(null);
   const [passport, setPassport] = useState<File | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const names = new Intl.DisplayNames([lang], { type: "region" });
+    const options = COUNTRY_CODES.map((code) => ({ code, name: names.of(code) ?? code }));
+    options.sort((a, b) => a.name.localeCompare(b.name, lang));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- derived from the browser's localized country names
+    setCountryOptions(options);
+  }, [lang]);
 
   useEffect(() => {
     if (!Object.keys(fieldErrors).length) return;
@@ -152,6 +167,9 @@ export default function MediaAccreditationForm({ turnstileSiteKey }: Props) {
       }
 
       const body = new FormData(form);
+      body.set("country", country);
+      body.set("residenceCountry", residenceCountry);
+      body.set("nationality", nationality);
       if (pressCardFile) body.set("pressCard", pressCardFile);
       if (passportFile) body.set("passport", passportFile);
       body.set("turnstileToken", turnstileToken.current);
@@ -176,6 +194,9 @@ export default function MediaAccreditationForm({ turnstileSiteKey }: Props) {
       formRef.current?.reset();
       setPressCard(null);
       setPassport(null);
+      setCountry("");
+      setResidenceCountry("");
+      setNationality("");
       setAttendedBefore("");
       setCoveredSpaceIndustry("");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -253,7 +274,18 @@ export default function MediaAccreditationForm({ turnstileSiteKey }: Props) {
                 <input id="city" name="city" autoComplete="address-level2" required maxLength={100} className={inputClass(Boolean(fieldErrors.city))} {...aria("city", "city")} />
               </Field>
               <Field id="country" label={t.country} required error={messageFor(fieldErrors.country)}>
-                <input id="country" name="country" autoComplete="country-name" required maxLength={100} className={inputClass(Boolean(fieldErrors.country))} {...aria("country", "country")} />
+                <CountryCombobox
+                  id="country"
+                  value={country}
+                  onChange={setCountry}
+                  options={countryOptions}
+                  placeholder={t.countryPlaceholder}
+                  noMatch={(query) => t.noCountry.replace("{query}", query)}
+                  required
+                  invalid={Boolean(fieldErrors.country)}
+                  describedBy={describedBy("country", { error: messageFor(fieldErrors.country) })}
+                  autoComplete="country-name"
+                />
               </Field>
             </div>
           </Card>
@@ -274,10 +306,31 @@ export default function MediaAccreditationForm({ turnstileSiteKey }: Props) {
               {pressCard && <p className="text-sm text-ink-3">{pressCard.name} · {bytesLabel(pressCard.size, lang)}</p>}
             </Field>
             <Field id="residenceCountry" label={t.residenceCountry} required error={messageFor(fieldErrors.residenceCountry)}>
-              <input id="residenceCountry" name="residenceCountry" autoComplete="country-name" required maxLength={100} className={inputClass(Boolean(fieldErrors.residenceCountry))} {...aria("residenceCountry", "residenceCountry")} />
+              <CountryCombobox
+                id="residenceCountry"
+                value={residenceCountry}
+                onChange={setResidenceCountry}
+                options={countryOptions}
+                placeholder={t.countryPlaceholder}
+                noMatch={(query) => t.noCountry.replace("{query}", query)}
+                required
+                invalid={Boolean(fieldErrors.residenceCountry)}
+                describedBy={describedBy("residenceCountry", { error: messageFor(fieldErrors.residenceCountry) })}
+                autoComplete="country-name"
+              />
             </Field>
             <Field id="nationality" label={t.nationality} required error={messageFor(fieldErrors.nationality)}>
-              <input id="nationality" name="nationality" required maxLength={100} className={inputClass(Boolean(fieldErrors.nationality))} {...aria("nationality", "nationality")} />
+              <CountryCombobox
+                id="nationality"
+                value={nationality}
+                onChange={setNationality}
+                options={countryOptions}
+                placeholder={t.countryPlaceholder}
+                noMatch={(query) => t.noCountry.replace("{query}", query)}
+                required
+                invalid={Boolean(fieldErrors.nationality)}
+                describedBy={describedBy("nationality", { error: messageFor(fieldErrors.nationality) })}
+              />
             </Field>
             <Field id="passportNumber" label={t.passportNumber} required error={messageFor(fieldErrors.passportNumber)}>
               <input id="passportNumber" name="passportNumber" autoComplete="off" required maxLength={80} className={inputClass(Boolean(fieldErrors.passportNumber))} {...aria("passportNumber", "passportNumber")} />

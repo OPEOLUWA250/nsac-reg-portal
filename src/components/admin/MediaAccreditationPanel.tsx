@@ -15,7 +15,7 @@ import {
   PageHeader,
   Skeleton,
 } from "@/components/ui";
-import { IconRefresh, IconSearch } from "@/components/icons";
+import { IconDownload, IconRefresh, IconSearch } from "@/components/icons";
 import { usePopup } from "@/components/Popup";
 
 type ReviewStatus = "pending" | "reviewing" | "approved" | "rejected";
@@ -66,7 +66,7 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
 }
 
 export default function MediaAccreditationPanel() {
-  const { apiCall } = useAdmin();
+  const { apiCall, me } = useAdmin();
   const { notify, popup } = usePopup();
   const [applications, setApplications] = useState<Application[] | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -134,9 +134,16 @@ export default function MediaAccreditationPanel() {
         title="Media accreditation"
         description="Review press applications and their supporting documents. Only super admins can access these records."
         actions={
-          <Button variant="outline" onClick={() => void load()} disabled={refreshing} aria-label="Refresh applications" title="Refresh" className="px-3">
-            <IconRefresh className={refreshing ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
-          </Button>
+          <div className="flex items-center gap-2">
+            {me?.role === "super_admin" && (
+              <ButtonAnchor href="/api/admin/media-accreditation/export" variant="primary">
+                <IconDownload /> Download Excel
+              </ButtonAnchor>
+            )}
+            <Button variant="outline" onClick={() => void load()} disabled={refreshing} aria-label="Refresh applications" title="Refresh" className="px-3">
+              <IconRefresh className={refreshing ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
+            </Button>
+          </div>
         }
       />
 

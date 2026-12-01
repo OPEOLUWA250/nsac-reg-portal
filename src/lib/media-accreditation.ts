@@ -1,3 +1,5 @@
+import { countryNameEn, isCountryCode } from "@/lib/countries";
+
 export const MEDIA_DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
 export const MEDIA_DOCUMENT_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
 
@@ -24,6 +26,7 @@ export type MediaAccreditationError =
   | "required"
   | "invalid_email"
   | "invalid_url"
+  | "invalid_country"
   | "invalid_choice"
   | "too_long";
 
@@ -49,6 +52,22 @@ function required(
 ) {
   if (!value) errors[field] = "required";
   else if (value.length > max) errors[field] = "too_long";
+}
+
+function countryValue(
+  errors: MediaAccreditationErrors,
+  field: "country" | "residenceCountry" | "nationality",
+  code: string
+): string {
+  if (!code) {
+    errors[field] = "required";
+    return "";
+  }
+  if (!isCountryCode(code)) {
+    errors[field] = "invalid_country";
+    return "";
+  }
+  return countryNameEn(code);
 }
 
 function yesNo(value: unknown): boolean | null {
@@ -83,9 +102,9 @@ export function validateMediaAccreditation(raw: Record<string, unknown>): Valida
   const organizationWebsite = withScheme(text(raw.organizationWebsite));
   const professionalAddress = text(raw.professionalAddress);
   const city = text(raw.city);
-  const country = text(raw.country);
-  const residenceCountry = text(raw.residenceCountry);
-  const nationality = text(raw.nationality);
+  const countryCode = text(raw.country).toUpperCase();
+  const residenceCountryCode = text(raw.residenceCountry).toUpperCase();
+  const nationalityCode = text(raw.nationality).toUpperCase();
   const passportNumber = text(raw.passportNumber);
   const attendedBefore = yesNo(raw.attendedBefore);
   const attendanceYear = optionalText(raw.attendanceYear);
@@ -94,15 +113,15 @@ export function validateMediaAccreditation(raw: Record<string, unknown>): Valida
   const publishedWorkLinks = typeof raw.publishedWorkLinks === "string" ? splitLinks(raw.publishedWorkLinks).join("\n") || null : null;
   const plansToInterview = yesNo(raw.plansToInterview);
   const errors: MediaAccreditationErrors = {};
+  const country = countryValue(errors, "country", countryCode);
+  const residenceCountry = countryValue(errors, "residenceCountry", residenceCountryCode);
+  const nationality = countryValue(errors, "nationality", nationalityCode);
 
   required(errors, "name", name, 120);
   required(errors, "jobTitle", jobTitle, 120);
   required(errors, "organization", organization, 160);
   required(errors, "professionalAddress", professionalAddress, 300);
   required(errors, "city", city, 100);
-  required(errors, "country", country, 100);
-  required(errors, "residenceCountry", residenceCountry, 100);
-  required(errors, "nationality", nationality, 100);
   required(errors, "passportNumber", passportNumber, 80);
 
   if (!email) errors.email = "required";

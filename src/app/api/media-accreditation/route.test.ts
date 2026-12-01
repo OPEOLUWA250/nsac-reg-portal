@@ -31,9 +31,9 @@ const values: Record<string, string> = {
   organizationWebsite: "https://example.com",
   professionalAddress: "1 News Street",
   city: "Dakar",
-  country: "Senegal",
-  residenceCountry: "Senegal",
-  nationality: "Ghanaian",
+  country: "SN",
+  residenceCountry: "SN",
+  nationality: "GH",
   passportNumber: "P123456",
   attendedBefore: "no",
   attendanceYear: "",
@@ -66,6 +66,9 @@ describe("media accreditation submissions", () => {
     expect(mocks.upload).toHaveBeenCalledTimes(2);
     expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({
       email: "press@example.com",
+      country: "Senegal",
+      residence_country: "Senegal",
+      nationality: "Ghana",
       attended_before: false,
       attendance_year: null,
       press_card_path: expect.stringMatching(/^[0-9a-f-]+\/press-card\.pdf$/),

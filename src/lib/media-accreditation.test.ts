@@ -9,9 +9,9 @@ const validInput = {
   organizationWebsite: "https://example.com",
   professionalAddress: "1 News Street",
   city: "Dakar",
-  country: "Senegal",
-  residenceCountry: "Senegal",
-  nationality: "Ghanaian",
+  country: "SN",
+  residenceCountry: "SN",
+  nationality: "GH",
   passportNumber: "P123456",
   attendedBefore: "no",
   attendanceYear: "",
@@ -28,6 +28,9 @@ describe("validateMediaAccreditation", () => {
       value: expect.objectContaining({
         email: "press@example.com",
         name: "Ada Example",
+        country: "Senegal",
+        residenceCountry: "Senegal",
+        nationality: "Ghana",
         attendedBefore: false,
         attendanceYear: null,
         coveredSpaceIndustry: false,
@@ -75,5 +78,10 @@ describe("validateMediaAccreditation", () => {
       ok: false,
       errors: { organizationWebsite: "invalid_url", plansToInterview: "invalid_choice" },
     });
+  });
+
+  it("rejects values that are not ISO country options", () => {
+    const result = validateMediaAccreditation({ ...validInput, country: "Atlantis" });
+    expect(result).toMatchObject({ ok: false, errors: { country: "invalid_country" } });
   });
 });

@@ -24,6 +24,7 @@ export default function CountryCombobox({
   options,
   placeholder,
   noMatch,
+  required = false,
   invalid,
   describedBy,
   autoComplete,
@@ -35,6 +36,7 @@ export default function CountryCombobox({
   placeholder: string;
   /** Shown when nothing matches, e.g. (q) => `No country matches "${q}"`. */
   noMatch: (query: string) => string;
+  required?: boolean;
   invalid?: boolean;
   describedBy?: string;
   autoComplete?: string;
@@ -140,6 +142,7 @@ export default function CountryCombobox({
         id={id}
         type="text"
         role="combobox"
+        required={required}
         aria-expanded={open}
         aria-controls={listId}
         aria-autocomplete="list"
