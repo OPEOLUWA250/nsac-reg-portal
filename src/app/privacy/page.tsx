@@ -9,12 +9,12 @@ const email = COPY.en.helpEmail;
 const META = {
   en: {
     title: "Privacy",
-    description: "What the NewSpace Africa Conference 2027 registration site collects, why, and who it is shared with.",
+    description: "What the NewSpace Africa Conference 2027 registration and media accreditation site collects, why, and who it is shared with.",
   },
   fr: {
     title: "Confidentialité",
     description:
-      "Les données recueillies par le site d'inscription à la Conférence NewSpace Africa 2027, pourquoi, et avec qui elles sont partagées.",
+      "Les données recueillies par le site d'inscription et d'accréditation médias à la Conférence NewSpace Africa 2027, pourquoi, et avec qui elles sont partagées.",
   },
 };
 
@@ -43,7 +43,7 @@ function PrivacyEn() {
       title="Privacy"
       intro={
         <p>
-          This page explains what this registration site collects and why. Space in Africa organises the conference and
+          This page explains what this registration and media accreditation site collects and why. Space in Africa organises the conference and
           is responsible for your data. The{" "}
           <a className={linkClass} href={SPACE_IN_AFRICA_PRIVACY_URL} target="_blank" rel="noopener noreferrer">
             Space in Africa privacy policy
@@ -55,6 +55,7 @@ function PrivacyEn() {
       <LegalSection title="What we collect">
         <ul>
           <li>Your registration category (delegate, speaker, media, exhibitor or VIP), name, email address, phone number and job title.</li>
+          <li>For media accreditation: your organisation&apos;s website, professional address, city and country, valid press card, passport number and copy, country of residence, nationality, previous attendance, published work and interview plans.</li>
           <li>Your nationality, country of residence, organisation, its country, your professional category and job function.</li>
           <li>A copy of your international passport (the page with your photo and details), and whether you need an invitation letter.</li>
           <li>Food allergies, so the catering can plan for them.</li>
@@ -69,6 +70,7 @@ function PrivacyEn() {
       <LegalSection title="Why we use it">
         <ul>
           <li>To register you, take payment, send your ticket and check you in at the event.</li>
+          <li>To review your media accreditation application and decide whether to approve it.</li>
           <li>To confirm who is attending and, if you asked for one, to prepare an invitation letter for your visa. Your passport is used for nothing else.</li>
           <li>To confirm you&apos;re a student before giving you a Student ticket code. Your student ID is used for nothing else.</li>
           <li>To plan the event, for example catering and attendance numbers.</li>
@@ -80,7 +82,7 @@ function PrivacyEn() {
         <p>We use a few services to run registration. Each one only gets what it needs:</p>
         <ul>
           <li>Stripe takes your card payment. We never see or store your card details.</li>
-          <li>Supabase stores the registrations and passport uploads. Passports are kept private and staff open them through links that expire after five minutes.</li>
+          <li>Supabase stores registrations, media accreditation applications, and passport and press card uploads. These documents are private; only super admins can open them through links that expire after five minutes.</li>
           <li>Our email provider sends your ticket and confirmation.</li>
           <li>Cloudflare Turnstile checks that the form is sent by a person, not a bot.</li>
         </ul>
@@ -124,7 +126,7 @@ function PrivacyFr() {
       title="Confidentialité"
       intro={
         <p>
-          Cette page explique quelles données ce site d&apos;inscription recueille et pourquoi. Space in Africa organise la
+          Cette page explique quelles données ce site d&apos;inscription et d&apos;accréditation médias recueille et pourquoi. Space in Africa organise la
           conférence et est responsable de vos données. La{" "}
           <a className={linkClass} href={SPACE_IN_AFRICA_PRIVACY_URL} target="_blank" rel="noopener noreferrer">
             politique de confidentialité de Space in Africa
@@ -136,6 +138,7 @@ function PrivacyFr() {
       <LegalSection title="Ce que nous recueillons">
         <ul>
           <li>Votre catégorie d&apos;inscription (délégué, intervenant, médias, exposant ou VIP), vos nom et prénom, votre adresse e-mail, votre numéro de téléphone et l&apos;intitulé de votre poste.</li>
+          <li>Pour l&apos;accréditation médias&nbsp;: le site web de votre organisation, votre adresse professionnelle, votre ville et pays, votre carte de presse, votre numéro et une copie de passeport, votre pays de résidence, votre nationalité, vos participations précédentes, vos publications et vos projets d&apos;interview.</li>
           <li>Votre nationalité, votre pays de résidence, votre organisation et son pays, votre catégorie professionnelle et le domaine d&apos;activité de votre poste.</li>
           <li>Une copie de votre passeport international (la page avec votre photo et vos informations), et si vous avez besoin d&apos;une lettre d&apos;invitation.</li>
           <li>Vos allergies alimentaires, pour que le traiteur puisse en tenir compte.</li>
@@ -150,6 +153,7 @@ function PrivacyFr() {
       <LegalSection title="Pourquoi nous les utilisons">
         <ul>
           <li>Pour vous inscrire, encaisser votre paiement, vous envoyer votre billet et enregistrer votre arrivée à l&apos;événement.</li>
+          <li>Pour examiner votre demande d&apos;accréditation médias et décider si elle est approuvée.</li>
           <li>Pour confirmer l&apos;identité des participants et, si vous en avez demandé une, établir une lettre d&apos;invitation pour votre visa. Votre passeport ne sert à rien d&apos;autre.</li>
           <li>Pour vérifier que vous êtes étudiant(e) avant de vous envoyer un code pour le billet Étudiant. Votre carte d&apos;étudiant ne sert à rien d&apos;autre.</li>
           <li>Pour organiser l&apos;événement, par exemple la restauration et le nombre de participants.</li>
@@ -161,7 +165,7 @@ function PrivacyFr() {
         <p>Nous faisons appel à quelques services pour gérer les inscriptions. Chacun ne reçoit que ce dont il a besoin&nbsp;:</p>
         <ul>
           <li>Stripe traite votre paiement par carte. Nous ne voyons ni ne conservons jamais vos données bancaires.</li>
-          <li>Supabase héberge les inscriptions et les passeports joints. Les passeports restent privés et l&apos;équipe les consulte par des liens qui expirent au bout de cinq minutes.</li>
+          <li>Supabase héberge les inscriptions, les demandes d&apos;accréditation médias, ainsi que les passeports et cartes de presse joints. Ces documents restent privés et seuls les super-administrateurs peuvent les consulter par des liens qui expirent au bout de cinq minutes.</li>
           <li>Notre service d&apos;e-mail envoie votre billet et votre confirmation.</li>
           <li>Cloudflare Turnstile vérifie que le formulaire est envoyé par une personne et non par un robot.</li>
         </ul>

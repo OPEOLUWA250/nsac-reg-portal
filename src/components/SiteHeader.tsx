@@ -25,8 +25,9 @@ export default function SiteHeader() {
   const onForm = pathname === "/" || pathname.startsWith("/register");
   const staffPage = pathname.startsWith("/checkin");
   const onVenue = pathname.startsWith("/venue");
-  // The form page, and staff pages, have their own main button.
-  const showCta = !onForm && !staffPage;
+  const onMediaAccreditation = pathname.startsWith("/media-accreditation");
+  // The registration and media application forms, and staff pages, have their own main button.
+  const showCta = !onForm && !staffPage && !onMediaAccreditation;
 
   // Menu: Escape or a click outside closes it; focus goes into it on open
   // and back to the button on close.
@@ -87,6 +88,16 @@ export default function SiteHeader() {
             >
               {t.venue}
             </Link>
+            <Link
+              href="/media-accreditation"
+              aria-current={onMediaAccreditation ? "page" : undefined}
+              className={cx(
+                "inline-flex min-h-9 items-center rounded-md px-3 text-sm font-semibold transition-colors duration-150 hover:bg-white/10 active:bg-white/15",
+                onMediaAccreditation ? "text-white" : "text-white/80 hover:text-white"
+              )}
+            >
+              {t.mediaAccreditation}
+            </Link>
             {showCta && (
               <ButtonLink href={`/?lang=${lang}`} variant="primary" size="sm">
                 {t.register}
@@ -128,6 +139,7 @@ export default function SiteHeader() {
               <MenuLink href={`/?lang=${lang}`} active={onForm} onClick={close}>{t.form}</MenuLink>
               <MenuLink href="/flyer" active={pathname.startsWith("/flyer")} onClick={close}>{t.flyer}</MenuLink>
               <MenuLink href="/venue" active={onVenue} onClick={close}>{t.venue}</MenuLink>
+              <MenuLink href="/media-accreditation" active={onMediaAccreditation} onClick={close}>{t.mediaAccreditation}</MenuLink>
             </div>
             <div className="border-t border-line pt-3">
               <MenuLink href={`/privacy?lang=${lang}`} active={pathname === "/privacy"} onClick={close}>{t.privacy}</MenuLink>
