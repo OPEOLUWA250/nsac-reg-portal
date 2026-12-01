@@ -141,11 +141,17 @@ Jotform form is closed.
    - `CRON_SECRET` — any long random string; protects the daily
      keep-alive job (see **Keeping the free database awake**).
 
-2. The database is already set up in Supabase. Its setup scripts (the
-   `supabase/migrations/*.sql` files) were removed from the code once they
-   had been run. To set up a new Supabase project, get them back from git
-   history and run them in the SQL editor, oldest first:
+2. The database is already set up in Supabase. The original setup scripts
+   were removed from the code once they had been run. To set up a new
+   Supabase project, get them back from git history and run them in the SQL
+   editor, oldest first:
    `git checkout 5cd3e45 -- supabase/migrations`
+
+   The media accreditation form needs its own table (`media_accreditations`)
+   and private storage bucket (`media-accreditation`), created once in the
+   Supabase SQL Editor. Applications are visible to super admins in
+   **Admin → Media accreditation**. Passport and press-card files are stored
+   in a private bucket and opened through short-lived download links.
 
 3. In Stripe → Developers → Webhooks, add
    `https://your-domain.com/api/stripe-webhook` with the events

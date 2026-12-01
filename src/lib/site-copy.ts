@@ -14,6 +14,7 @@ export const SITE_COPY: Record<
     form: string;
     flyer: string;
     venue: string;
+    mediaAccreditation: string;
     privacy: string;
     terms: string;
     organisedBy: string;
@@ -30,6 +31,7 @@ export const SITE_COPY: Record<
     form: "Registration form",
     flyer: "Create your flyer",
     venue: "Floor Plan",
+    mediaAccreditation: "Media accreditation",
     privacy: "Privacy",
     terms: "Terms",
     organisedBy: "Organised by",
@@ -45,6 +47,7 @@ export const SITE_COPY: Record<
     form: "Formulaire d'inscription",
     flyer: "Créer votre visuel",
     venue: "Plan du lieu",
+    mediaAccreditation: "Accréditation médias",
     privacy: "Confidentialité",
     terms: "Conditions",
     organisedBy: "Organisé par",

@@ -36,6 +36,7 @@ const AREA_DOT: Record<ActivityArea, string> = {
   student_codes: "var(--color-gold)",
   booths: "var(--color-blue)",
   letters: "var(--color-blue)",
+  media: "var(--color-blue)",
   admins: "var(--color-danger)",
   settings: "var(--color-danger)",
 };

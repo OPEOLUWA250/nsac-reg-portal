@@ -11,6 +11,7 @@ export const ACTIVITY_AREAS = [
   "student_codes",
   "booths",
   "letters",
+  "media",
   "admins",
   "settings",
 ] as const;
@@ -26,6 +27,7 @@ export const AREA_LABEL: Record<ActivityArea, string> = {
   student_codes: "Student codes",
   booths: "Booths",
   letters: "Invitation letters",
+  media: "Media accreditation",
   admins: "Admins",
   settings: "Settings",
 };
