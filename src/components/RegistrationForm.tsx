@@ -36,6 +36,7 @@ import { COUNTRY_CODES, EUROPEAN_VAT_COUNTRIES } from "@/lib/countries";
 import { discountedCents, formatPrice, STUDENT_TICKET_ID } from "@/lib/tickets";
 import { REGISTRATION_CATEGORIES, type RegistrationCategory } from "@/lib/types";
 import { EVENT_INFO } from "@/lib/event-info";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 
 export interface TicketOption {
   id: string;
@@ -135,33 +136,6 @@ function errorsForStep(all: ValidationErrors, step: number): ValidationErrors {
   const out: ValidationErrors = {};
   for (const f of STEP_FIELDS[step]) if (all[f]) out[f] = all[f];
   return out;
-}
-
-// Every photo is shrunk to a JPEG as soon as it's chosen (1600px on the long
-// side is still sharp enough to read a passport): a 12 MB phone photo ends up
-// a few hundred KB, which keeps storage small and uploads quick on slow
-// connections. The size limit then applies to what we store. PDFs go as-is.
-async function preparePassport(file: File): Promise<File> {
-  if (!file.type.startsWith("image/")) return file;
-  try {
-    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return file;
-    // White under transparent PNGs, which JPEG would otherwise turn black.
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
-    if (!blob || (blob.size >= file.size && file.type === "image/jpeg")) return file;
-    return new File([blob], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg" });
-  } catch {
-    return file;
-  }
 }
 
 // Supabase signed upload: PUT multipart to the signed URL. XHR (not fetch)
@@ -624,7 +598,7 @@ export default function RegistrationForm({
       return;
     }
     // Photos are shrunk first, so the limit applies to what we store.
-    const file = await preparePassport(chosen);
+    const file = await shrinkPhoto(chosen);
     if (pick !== passportPick.current) return; // another file was chosen meanwhile
     if (file.size > PASSPORT_MAX_BYTES) {
       setErrors((e) => ({ ...e, passport: "file_too_large" }));

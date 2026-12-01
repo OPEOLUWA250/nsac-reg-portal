@@ -17,6 +17,7 @@ import { setSiteLanguage, useSiteLanguage, type SiteLanguage } from "@/lib/site-
 import { MEDIA_ACCREDITATION_COPY } from "@/lib/media-accreditation-copy";
 import { MEDIA_DOCUMENT_MAX_BYTES, MEDIA_DOCUMENT_MIME_TYPES } from "@/lib/media-accreditation";
 import { EVENT_INFO } from "@/lib/event-info";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 
 declare global {
   interface Window {
@@ -105,8 +106,23 @@ export default function MediaAccreditationForm({ turnstileSiteKey }: Props) {
     setSiteLanguage(next, { remember: true });
   }
 
-  function setFileError(name: string, file: File | null) {
+  // Photos are shrunk as soon as they're chosen, so the 2 MB limit applies to
+  // what we store, not to the phone's original photo.
+  const filePick = useRef({ pressCard: 0, passport: 0 });
+  async function chooseFile(name: "pressCard" | "passport", chosen: File | null) {
+    const pick = ++filePick.current[name];
+    const setFile = name === "pressCard" ? setPressCard : setPassport;
+    const file = chosen ? await shrinkPhoto(chosen) : null;
+    if (pick !== filePick.current[name]) return; // another file was chosen meanwhile
+    setFile(file);
     setFieldErrors((current) => ({ ...current, [name]: file && file.size > MEDIA_DOCUMENT_MAX_BYTES ? "file_too_large" : "" }));
+  }
+
+  /** The file to send: the shrunk one, prepared again if the visitor was quicker than the shrinking. */
+  async function fileToSend(form: HTMLFormElement, name: "pressCard" | "passport"): Promise<File | null> {
+    const input = form.elements.namedItem(name);
+    const chosen = input instanceof HTMLInputElement ? input.files?.[0] ?? null : null;
+    return chosen ? shrinkPhoto(chosen) : null;
   }
 
   function messageFor(code: string | undefined) {
@@ -122,18 +138,22 @@ export default function MediaAccreditationForm({ turnstileSiteKey }: Props) {
       setError(t.turnstileError);
       return;
     }
-    if (pressCard && pressCard.size > MEDIA_DOCUMENT_MAX_BYTES) {
-      setFieldErrors({ pressCard: "file_too_large" });
-      return;
-    }
-    if (passport && passport.size > MEDIA_DOCUMENT_MAX_BYTES) {
-      setFieldErrors({ passport: "file_too_large" });
-      return;
-    }
-
+    const form = event.currentTarget;
     setSubmitting(true);
     try {
-      const body = new FormData(event.currentTarget);
+      const [pressCardFile, passportFile] = await Promise.all([fileToSend(form, "pressCard"), fileToSend(form, "passport")]);
+      if (pressCardFile && pressCardFile.size > MEDIA_DOCUMENT_MAX_BYTES) {
+        setFieldErrors({ pressCard: "file_too_large" });
+        return;
+      }
+      if (passportFile && passportFile.size > MEDIA_DOCUMENT_MAX_BYTES) {
+        setFieldErrors({ passport: "file_too_large" });
+        return;
+      }
+
+      const body = new FormData(form);
+      if (pressCardFile) body.set("pressCard", pressCardFile);
+      if (passportFile) body.set("passport", passportFile);
       body.set("turnstileToken", turnstileToken.current);
       const response = await fetch("/api/media-accreditation", { method: "POST", body });
       const result = await response.json().catch(() => ({}));
@@ -247,11 +267,7 @@ export default function MediaAccreditationForm({ turnstileSiteKey }: Props) {
                 type="file"
                 accept={fileTypes}
                 required
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0] ?? null;
-                  setPressCard(file);
-                  setFileError("pressCard", file);
-                }}
+                onChange={(event) => void chooseFile("pressCard", event.currentTarget.files?.[0] ?? null)}
                 className="block min-h-12 w-full rounded-md border border-line-strong bg-surface text-base text-ink focus-visible:outline-2 focus-visible:outline-blue focus-visible:outline-offset-2 file:mr-4 file:min-h-12 file:border-0 file:border-r file:border-line-strong file:bg-subtle file:px-4 file:font-semibold file:text-blue"
                 {...aria("pressCard", "pressCard", true)}
               />
@@ -273,11 +289,7 @@ export default function MediaAccreditationForm({ turnstileSiteKey }: Props) {
                 type="file"
                 accept={fileTypes}
                 required
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0] ?? null;
-                  setPassport(file);
-                  setFileError("passport", file);
-                }}
+                onChange={(event) => void chooseFile("passport", event.currentTarget.files?.[0] ?? null)}
                 className="block min-h-12 w-full rounded-md border border-line-strong bg-surface text-base text-ink focus-visible:outline-2 focus-visible:outline-blue focus-visible:outline-offset-2 file:mr-4 file:min-h-12 file:border-0 file:border-r file:border-line-strong file:bg-subtle file:px-4 file:font-semibold file:text-blue"
                 {...aria("passport", "passport", true)}
               />
