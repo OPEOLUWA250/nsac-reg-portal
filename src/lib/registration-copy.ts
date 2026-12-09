@@ -39,6 +39,10 @@ type Copy = {
     foodAllergies: string;
     foodAllergiesHint: string;
     ticket: string;
+    /** Under a ticket with a sale end: "On sale until 30 Nov 2026, 23:59 GMT+1". */
+    ticketUntil: (deadline: string) => string;
+    /** After it, when the visitor's clock isn't on GMT+1: "(30 Nov, 17:59 your time)". */
+    ticketUntilLocal: (local: string) => string;
     promoCode: string;
     promoHint: string;
     studentCode: string;
@@ -174,6 +178,8 @@ export const COPY: Record<Language, Copy> = {
       foodAllergies: "Any food allergies?",
       foodAllergiesHint: "Write “None” if you have none.",
       ticket: "Choose your ticket",
+      ticketUntil: (deadline) => `On sale until ${deadline}`,
+      ticketUntilLocal: (local) => `(${local} your time)`,
       promoCode: "Promo code",
       promoHint: "Got a code from a sponsor or partner? Enter it here.",
       studentCode: "Student code",
@@ -359,6 +365,8 @@ export const COPY: Record<Language, Copy> = {
       foodAllergies: "Avez-vous des allergies alimentaires\u00a0?",
       foodAllergiesHint: "Écrivez «\u00a0Aucune\u00a0» si vous n'en avez pas.",
       ticket: "Choisissez votre billet",
+      ticketUntil: (deadline) => `En vente jusqu'au ${deadline}`,
+      ticketUntilLocal: (local) => `(${local} chez vous)`,
       promoCode: "Code promo",
       studentCode: "Code étudiant",
       studentCodeHint:

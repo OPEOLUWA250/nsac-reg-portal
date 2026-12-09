@@ -2,6 +2,7 @@ import nodemailer from "nodemailer";
 import { Resend } from "resend";
 import { escapeHtml } from "@/lib/escape-html";
 import { EVENT_INFO } from "@/lib/event-info";
+import { formatDeadline } from "@/lib/deadline-time";
 import { publicBaseUrl } from "@/lib/public-url";
 import { buildIcs, googleCalendarUrl, icsFilename, outlookCalendarUrl } from "@/lib/calendar";
 import { buildAdminRegistrationEmail } from "@/lib/admin-registration-email";
@@ -504,12 +505,7 @@ export async function sendStudentCodeEmail({
   if (!fromAddress) throw new Error("Missing EMAIL_FROM environment variable");
   const t = STUDENT_COPY[language] ?? STUDENT_COPY.en;
   const event = EVENT_INFO.name[language === "fr" ? "fr" : "en"];
-  const until = new Date(expiresAt).toLocaleDateString(language === "fr" ? "fr-FR" : "en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "Africa/Lagos",
-  });
+  const until = formatDeadline(expiresAt, language === "fr" ? "fr" : "en");
   const firstName = escapeHtml(name.trim().split(/\s+/)[0] ?? "");
 
   const content = `

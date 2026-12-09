@@ -34,6 +34,7 @@ import {
 } from "@/lib/registration-fields";
 import { COUNTRY_CODES, EUROPEAN_VAT_COUNTRIES } from "@/lib/countries";
 import { discountedCents, formatPrice, STUDENT_TICKET_ID } from "@/lib/tickets";
+import { deadlineInVisitorTime, formatDeadline } from "@/lib/deadline-time";
 import { REGISTRATION_CATEGORIES, type RegistrationCategory } from "@/lib/types";
 import { EVENT_INFO } from "@/lib/event-info";
 import { shrinkPhoto } from "@/lib/shrink-photo";
@@ -44,6 +45,8 @@ export interface TicketOption {
   description: { en: string; fr: string };
   amountCents: number;
   currency: string;
+  /** When its sale ends (ISO), shown in GMT+1 under the ticket. */
+  availableUntil: string | null;
 }
 
 interface Props {
@@ -182,6 +185,8 @@ export default function RegistrationForm({
   // ?payment=cancelled and ?lang= come from the address in the browser (empty on the
   // server), so the registration page itself can be served from the cache.
   const search = useSyncExternalStore(subscribeToNothing, () => window.location.search, () => "");
+  // The visitor's own clock is only known in the browser (false on the server).
+  const inBrowser = useSyncExternalStore(subscribeToNothing, () => true, () => false);
   const urlParams = new URLSearchParams(search);
   const paymentCancelled = paymentCancelledProp ?? urlParams.get("payment") === "cancelled";
   const urlLang = urlParams.get("lang");
@@ -826,6 +831,7 @@ export default function RegistrationForm({
                         <legend className="mb-2 text-sm font-semibold text-ink">{t.fields.ticket}</legend>
                         {tickets.map((tk) => {
                           const checked = form.ticket === tk.id;
+                          const localUntil = inBrowser && tk.availableUntil ? deadlineInVisitorTime(tk.availableUntil, lang) : null;
                           return (
                             <label
                               key={tk.id}
@@ -846,6 +852,12 @@ export default function RegistrationForm({
                                 <span>
                                   <span className="block font-semibold text-ink">{tk.name[lang]}</span>
                                   {tk.description[lang] && <span className="block text-sm text-ink-3">{tk.description[lang]}</span>}
+                                  {tk.availableUntil && (
+                                    <span className="mt-1 block text-sm text-ink-2">
+                                      {t.fields.ticketUntil(formatDeadline(tk.availableUntil, lang))}
+                                      {localUntil && <span className="text-ink-3"> {t.fields.ticketUntilLocal(localUntil)}</span>}
+                                    </span>
+                                  )}
                                 </span>
                               </span>
                               <span className="font-display text-lg font-bold whitespace-nowrap text-blue">

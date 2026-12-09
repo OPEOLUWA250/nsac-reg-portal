@@ -17,6 +17,7 @@ import {
   PageHeader,
   Skeleton,
 } from "@/components/ui";
+import { DEADLINE_ZONE_LABEL, formatDeadline, fromDeadlineInput, toDeadlineInput } from "@/lib/deadline-time";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { usePopup } from "@/components/Popup";
 import { STUDENT_TICKET_ID, type Ticket } from "@/lib/tickets";
@@ -69,16 +70,6 @@ function status(p: PromoCode): { label: string; dot: string } {
   return { label: "Active", dot: "var(--color-success)" };
 }
 
-const dateTime = (iso: string) =>
-  new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-
-// ISO → the value a datetime-local input shows, in this browser's time zone.
-function localInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 const discountText = (p: PromoCode) => (p.percentOff === 100 ? "a free pass" : `${p.percentOff}% off`);
 
@@ -147,7 +138,7 @@ export default function PromoCodesPanel() {
     label: draft.label,
     percentOff: Number(draft.percentOff),
     maxUses: draft.maxUses ? Number(draft.maxUses) : null,
-    expiresAt: draft.expiresAt ? new Date(draft.expiresAt).toISOString() : null,
+    expiresAt: draft.expiresAt ? (fromDeadlineInput(draft.expiresAt) ?? "invalid") : null,
     // Drops the Standard default if that ticket doesn't exist.
     ticketIds: knownTickets(draft.ticketIds),
   });
@@ -245,7 +236,7 @@ export default function PromoCodesPanel() {
           {notice.edited ? "It now gives " : `Send it to ${notice.promo.label || "them"}. It gives `}
           {discountText(notice.promo)}
           {notice.promo.maxUses ? `, for up to ${notice.promo.maxUses} ${notice.promo.maxUses === 1 ? "person" : "people"}` : ""}
-          {notice.edited ? (notice.promo.expiresAt ? `, until ${dateTime(notice.promo.expiresAt)}` : ", with no end date") : ""}.
+          {notice.edited ? (notice.promo.expiresAt ? `, until ${formatDeadline(notice.promo.expiresAt)}` : ", with no end date") : ""}.
         </Alert>
       )}
 
@@ -301,7 +292,7 @@ export default function PromoCodesPanel() {
                       <p className="text-sm text-ink-3">
                         {p.ticketIds ? p.ticketIds.map(ticketName).join(", ") : "Any ticket"}
                         {" · "}
-                        {p.expiresAt ? `until ${dateTime(p.expiresAt)}` : "no end date"}
+                        {p.expiresAt ? `until ${formatDeadline(p.expiresAt)}` : "no end date"}
                       </p>
                     </div>
                     <div className="min-w-24">
@@ -345,7 +336,7 @@ export default function PromoCodesPanel() {
                       <h3 className="mb-4 font-display text-lg font-bold text-blue">{isExpired(p) ? "Renew" : "Edit"} {p.code}</h3>
                       {isExpired(p) && p.expiresAt && (
                         <p className="mb-4 text-sm text-ink-2">
-                          It expired on {dateTime(p.expiresAt)}, so Stripe switched it off. Pick a new <strong>Valid until</strong> date, or choose{" "}
+                          It expired on {formatDeadline(p.expiresAt)}, so Stripe switched it off. Pick a new <strong>Valid until</strong> date, or choose{" "}
                           <strong>No end date</strong>, and save: the same code works again, with its {p.used} {p.used === 1 ? "use" : "uses"} so far counted.
                         </p>
                       )}
@@ -357,7 +348,7 @@ export default function PromoCodesPanel() {
                           code: p.code,
                           percentOff: String(p.percentOff),
                           maxUses: p.maxUses === null ? "" : String(p.maxUses),
-                          expiresAt: localInput(p.expiresAt),
+                          expiresAt: toDeadlineInput(p.expiresAt),
                           // An older code that works with any ticket: start with them all ticked.
                           ticketIds: p.ticketIds ?? tickets.filter((t) => t.id !== STUDENT_TICKET_ID).map((t) => t.id),
                         }}
@@ -400,7 +391,6 @@ function PromoForm({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
 
-  const timeZone = typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "local time";
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
     setFieldErrors((e) => ({ ...e, [key]: "" }));
@@ -494,7 +484,7 @@ function PromoForm({
       >
         <input id={id("max")} className={inputClass(!!err("maxUses"))} inputMode="numeric" value={draft.maxUses} onChange={(e) => set("maxUses", e.target.value.replace(/[^0-9]/g, ""))} {...aria(id("max"), err("maxUses"), true)} />
       </Field>
-      <Field id={id("expires")} label="Valid until" optionalLabel="optional" error={err("expiresAt")} hint={`Leave it empty if the code should never expire. The time is in your time zone (${timeZone}).`}>
+      <Field id={id("expires")} label="Valid until" optionalLabel="optional" error={err("expiresAt")} hint={`Leave it empty if the code should never expire. The time is in ${DEADLINE_ZONE_LABEL} (Lagos time), whatever time zone you're in.`}>
         <div className="flex flex-wrap items-center gap-2">
           <input id={id("expires")} type="datetime-local" className={inputClass(!!err("expiresAt"), "min-w-0 flex-1")} value={draft.expiresAt} onChange={(e) => set("expiresAt", e.target.value)} {...aria(id("expires"), err("expiresAt"), true)} />
           {editing && draft.expiresAt && (

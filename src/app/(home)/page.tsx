@@ -6,7 +6,7 @@ import type { Ticket } from "@/lib/tickets";
 import { describeError } from "@/lib/describe-error";
 
 // Served from the cache and rebuilt at most once a minute, so an expired ticket
-// (e.g. Early Bird after 31 Dec) drops off within a minute; ticket, price and
+// (e.g. Early Bird after 23:59 GMT+1 on 31 Dec) drops off within a minute; ticket, price and
 // registration changes in /admin refresh it immediately (revalidatePath("/")).
 // ?payment= and ?lang= are read in the browser, so they don't force a fresh render.
 export const revalidate = 60;
@@ -34,6 +34,7 @@ export default async function HomePage() {
     description: t.description,
     amountCents: t.amountCents,
     currency: t.currency,
+    availableUntil: t.availableUntil,
   }));
 
   return (

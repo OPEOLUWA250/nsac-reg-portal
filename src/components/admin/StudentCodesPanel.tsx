@@ -23,6 +23,7 @@ import { useAdmin } from "@/components/admin/AdminContext";
 import { usePopup } from "@/components/Popup";
 import { relativeTime } from "@/lib/admin-format";
 import { formatPrice } from "@/lib/tickets";
+import { endOfDeadlineDay, formatDeadline, toDeadlineDay } from "@/lib/deadline-time";
 import { IconRefresh, IconSearch } from "@/components/icons";
 
 // /admin/student-codes: a student emails their student ID to
@@ -54,9 +55,9 @@ type Lang = "en" | "fr";
 
 const DEFAULT_DAYS = 30;
 
+/** The day DEFAULT_DAYS from now, in GMT+1 (a date input's value). */
 function defaultExpiry(): string {
-  const d = new Date(Date.now() + DEFAULT_DAYS * 24 * 60 * 60_000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return toDeadlineDay(new Date(Date.now() + DEFAULT_DAYS * 24 * 60 * 60_000).toISOString());
 }
 
 const EMPTY = { email: "", name: "", expires: "", language: "en" as Lang };
@@ -68,16 +69,13 @@ function status(c: StudentCode): { label: string; dot: string; muted: boolean } 
   return { label: "Not used yet", dot: "var(--color-success)", muted: false };
 }
 
-const day = (iso: string, lang: Lang = "en") =>
-  new Date(iso).toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
-
 /** The reply to paste into an email, for when the portal doesn't send it. */
 function message(c: StudentCode, lang: Lang): string {
   const first = c.name.trim().split(/\s+/)[0] ?? "";
   const url = `${window.location.origin}/?lang=${lang}`;
   return lang === "fr"
-    ? `Bonjour${first ? ` ${first}` : ""},\n\nMerci de nous avoir envoyé votre carte d'étudiant. Votre code étudiant personnel est : ${c.code}\n\nSur le formulaire d'inscription (${url}), choisissez le billet Étudiant à la dernière étape et saisissez ce code. Il ne fonctionne qu'avec cette adresse e-mail (${c.email}) et ne peut être utilisé qu'une fois, jusqu'au ${day(c.expiresAt, "fr")}.\n\nL'équipe de la Conférence NewSpace Africa`
-    : `Hi${first ? ` ${first}` : ""},\n\nThank you for sending your student ID. Your personal student code is: ${c.code}\n\nOn the registration form (${url}), choose the Student ticket on the last step and enter this code. It only works with this email address (${c.email}) and can be used once, until ${day(c.expiresAt)}.\n\nThe NewSpace Africa Conference team`;
+    ? `Bonjour${first ? ` ${first}` : ""},\n\nMerci de nous avoir envoyé votre carte d'étudiant. Votre code étudiant personnel est : ${c.code}\n\nSur le formulaire d'inscription (${url}), choisissez le billet Étudiant à la dernière étape et saisissez ce code. Il ne fonctionne qu'avec cette adresse e-mail (${c.email}) et ne peut être utilisé qu'une fois, jusqu'au ${formatDeadline(c.expiresAt, "fr")}.\n\nL'équipe de la Conférence NewSpace Africa`
+    : `Hi${first ? ` ${first}` : ""},\n\nThank you for sending your student ID. Your personal student code is: ${c.code}\n\nOn the registration form (${url}), choose the Student ticket on the last step and enter this code. It only works with this email address (${c.email}) and can be used once, until ${formatDeadline(c.expiresAt)}.\n\nThe NewSpace Africa Conference team`;
 }
 
 export default function StudentCodesPanel() {
@@ -126,8 +124,8 @@ export default function StudentCodesPanel() {
     setFieldErrors({});
     setCreated(null);
     try {
-      // Valid until the end of the chosen day, in this computer's time zone.
-      const expiresAt = draft.expires ? new Date(`${draft.expires}T23:59:59`).toISOString() : "";
+      // Valid until the end of the chosen day in GMT+1, whatever this computer's time zone.
+      const expiresAt = draft.expires ? (endOfDeadlineDay(draft.expires) ?? "invalid") : "";
       const json = await apiCall("/api/admin/student-codes", {
         method: "POST",
         body: JSON.stringify({ email: draft.email, name: draft.name, expiresAt, language: draft.language, send }),
@@ -238,7 +236,7 @@ export default function StudentCodesPanel() {
           <Field id="sc-name" label="Name" optionalLabel="optional" error={err("name")} hint="Used to greet them in the email.">
             <input id="sc-name" className={inputClass(!!err("name"))} value={draft.name} onChange={(e) => set("name", e.target.value)} maxLength={120} {...aria("sc-name", err("name"), true)} />
           </Field>
-          <Field id="sc-expires" label="Valid until" required error={err("expiresAt")} hint={`${DEFAULT_DAYS} days by default. Works until the end of that day.`}>
+          <Field id="sc-expires" label="Valid until" required error={err("expiresAt")} hint={`${DEFAULT_DAYS} days by default. Works until 23:59 GMT+1 (Lagos time) that day.`}>
             <input id="sc-expires" type="date" className={inputClass(!!err("expiresAt"))} value={draft.expires} onChange={(e) => set("expires", e.target.value)} {...aria("sc-expires", err("expiresAt"), true)} />
           </Field>
           <Field id="sc-language" as="div" label="Email language">
@@ -348,7 +346,7 @@ export default function StudentCodesPanel() {
                       <p className="text-sm text-ink-3">
                         {c.usedAt
                           ? `Used ${relativeTime(c.usedAt)}`
-                          : `Valid until ${day(c.expiresAt)}`}
+                          : `Valid until ${formatDeadline(c.expiresAt)}`}
                         {" · "}
                         {c.emailedAt ? `emailed ${relativeTime(c.emailedAt)}` : "not emailed"}
                         {" · "}

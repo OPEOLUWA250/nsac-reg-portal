@@ -20,6 +20,7 @@ import {
 import { useAdmin } from "@/components/admin/AdminContext";
 import { usePopup } from "@/components/Popup";
 import { formatPrice, isOnSale, MIN_PRICE_CENTS, type Ticket } from "@/lib/tickets";
+import { DEADLINE_ZONE_LABEL, formatDeadline, fromDeadlineInput, toDeadlineInput } from "@/lib/deadline-time";
 
 // /admin/tickets: ticket types and prices. Whatever is saved here is what
 // /register shows and what Stripe charges, from the next page load on.
@@ -33,7 +34,7 @@ interface TicketCounts {
 const GUIDE: [string, string][] = [
   [
     "Set a sale end date",
-    "The ticket disappears from the form automatically at that moment, e.g. Early Bird at the end of 31 Dec.",
+    "The ticket disappears from the form automatically at that moment, in GMT+1 (Lagos time), e.g. Early Bird at 23:59 GMT+1 on 31 Dec. The form shows the date and time to registrants.",
   ],
   ["End sale now", "Takes a ticket off the form immediately, keeping it in your records."],
   ["Hide / Show", "Switch a ticket off the form and back on, e.g. keep Standard hidden until Early Bird ends."],
@@ -47,7 +48,7 @@ interface Draft {
   descriptionEn: string;
   descriptionFr: string;
   price: string; // euros, as typed
-  availableUntil: string; // <input type="datetime-local"> value, admin's local time
+  availableUntil: string; // <input type="datetime-local"> value, in GMT+1
   active: boolean;
   sortOrder: string;
 }
@@ -55,17 +56,6 @@ interface Draft {
 type FieldErrors = Partial<Record<string, string>>;
 
 const NEW_KEY = "__new__";
-
-function pad(n: number) {
-  return String(n).padStart(2, "0");
-}
-
-// ISO → "2026-12-31T23:59" in the admin's own timezone.
-function toLocalInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 function toDraft(t: Ticket): Draft {
   return {
@@ -75,7 +65,7 @@ function toDraft(t: Ticket): Draft {
     descriptionEn: t.description.en,
     descriptionFr: t.description.fr,
     price: (t.amountCents / 100).toFixed(t.amountCents % 100 === 0 ? 0 : 2),
-    availableUntil: toLocalInput(t.availableUntil),
+    availableUntil: toDeadlineInput(t.availableUntil),
     active: t.active,
     sortOrder: String(t.sortOrder),
   };
@@ -105,7 +95,7 @@ function toPayload(d: Draft) {
     descriptionFr: d.descriptionFr,
     // Invalid input is sent as null so the server explains what's wrong.
     amountCents: d.price.trim() && Number.isFinite(euros) ? Math.round(euros * 100) : null,
-    availableUntil: d.availableUntil ? new Date(d.availableUntil).toISOString() : null,
+    availableUntil: d.availableUntil ? (fromDeadlineInput(d.availableUntil) ?? "invalid") : null,
     active: d.active,
     sortOrder: Number.parseInt(d.sortOrder, 10) || 0,
   };
@@ -274,7 +264,6 @@ export default function TicketManager() {
     }
   }
 
-  const timezone = typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "local time";
   const onSaleCount = tickets?.filter((t) => isOnSale(t)).length ?? 0;
 
   return (
@@ -338,7 +327,6 @@ export default function TicketManager() {
             errors={fieldErrors}
             saveError={saveError}
             saving={saving}
-            timezone={timezone}
             onSubmit={handleSubmit}
             onCancel={cancelEdit}
           />
@@ -395,7 +383,7 @@ export default function TicketManager() {
                       </p>
                       <p className="mt-1 text-sm text-ink-3">
                         {t.availableUntil
-                          ? `Sale ends ${new Date(t.availableUntil).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}`
+                          ? `${isOnSale({ ...t, active: true }) ? "Sale ends" : "Sale ended"} ${formatDeadline(t.availableUntil)}`
                           : "No end date"}
                         {" · "}
                         {c.paid} paid{c.pending > 0 && `, ${c.pending} awaiting payment`}
@@ -430,8 +418,7 @@ export default function TicketManager() {
                         errors={fieldErrors}
                         saveError={saveError}
                         saving={saving}
-                        timezone={timezone}
-                        onSubmit={handleSubmit}
+                                    onSubmit={handleSubmit}
                         onCancel={cancelEdit}
                       />
                     </div>
@@ -453,7 +440,6 @@ function TicketForm({
   errors,
   saveError,
   saving,
-  timezone,
   onSubmit,
   onCancel,
 }: {
@@ -463,7 +449,6 @@ function TicketForm({
   errors: FieldErrors;
   saveError: string;
   saving: boolean;
-  timezone: string;
   onSubmit: (e: React.FormEvent) => void;
   onCancel: () => void;
 }) {
@@ -495,7 +480,7 @@ function TicketForm({
       <Field id={f("descriptionFr")} label="Description (French)" optionalLabel="optional" error={errors.descriptionFr}>
         <textarea id={f("descriptionFr")} className={inputClass(!!errors.descriptionFr)} rows={2} value={draft.descriptionFr} onChange={(e) => set("descriptionFr", e.target.value)} maxLength={300} {...aria("descriptionFr", errors.descriptionFr)} />
       </Field>
-      <Field id={f("until")} label="Sale ends" optionalLabel="optional" error={errors.availableUntil} hint={`In your time zone (${timezone}). Leave empty for no end date.`}>
+      <Field id={f("until")} label="Sale ends" optionalLabel="optional" error={errors.availableUntil} hint={`In ${DEADLINE_ZONE_LABEL} (Lagos time), whatever time zone you're in. Leave empty for no end date.`}>
         <div className="flex gap-2">
           <input id={f("until")} type="datetime-local" className={inputClass(!!errors.availableUntil)} value={draft.availableUntil} onChange={(e) => set("availableUntil", e.target.value)} {...aria("until", errors.availableUntil, true)} />
           {draft.availableUntil && (
