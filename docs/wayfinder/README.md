@@ -18,6 +18,7 @@ in Dakar, with walking directions. Built from the approved prototype
 | The page | `src/app/venue/page.tsx`, `src/components/venue/*` |
 | Printable QR stickers (staff) | `src/app/admin/venue-stickers/page.tsx`, at `/admin/venue-stickers` |
 | "How to use the venue guide" tour | `src/components/venue/VenueTour.tsx` (steps point at elements with `data-tour`) |
+| "Where are you now?" card | `src/components/venue/WhereAreYou.tsx` |
 
 Tests: `npx vitest run src/lib/venue`.
 
@@ -28,12 +29,21 @@ Tests: `npx vitest run src/lib/venue`.
   are" on the map (or Pick on map), by dragging the person, or from the list.
 - `/venue?tour=1`: opens "How to use the venue guide" (it never opens by
   itself; the map's ? button and the button under the title open it too).
-- `/venue?to=W-S4`: route from the main entrance to a booth.
+- `/venue?to=W-S4`: a booth as the destination; the map asks where you are.
+- `/venue?from=IN&to=W-S4`: from the main entrance.
 - `/venue?from=Q1&to=E-L2`: both.
 
 Codes ignore case and the hyphen (`ws4` works). Rooms and desks work by code
-too (`NR`, `RG1`). Unknown codes fall back to the main entrance, with no
-destination.
+too (`NR`, `RG1`). Unknown codes are ignored.
+
+## Where you are
+
+Nothing is assumed: the start is empty until the visitor gives it. The first
+time they choose a destination without one, the map shows "Where are you
+now?": tap the spot on the map (exact), type the booth next to them, "At the
+entrance", or "At W-S4" (the previous destination, where they probably are
+now). If they close it, it isn't shown again by itself; the route card and
+the booth card offer "Set where you are" / "Set it" instead.
 
 ## Assign a booth to an exhibitor
 

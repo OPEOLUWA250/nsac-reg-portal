@@ -7,6 +7,7 @@ import { cx } from "@/components/ui";
 import VenueMap from "@/components/venue/VenueMap";
 import { BoothPeek } from "@/components/venue/ExhibitorCard";
 import VenueTour from "@/components/venue/VenueTour";
+import WhereAreYou from "@/components/venue/WhereAreYou";
 import WayfinderPanel, { PIN, type Filter, type RouteSummary } from "@/components/venue/WayfinderPanel";
 import { BOOTHS, ENTRANCE, METRES_PER_UNIT, WALK_SPEED_MPS, type Point } from "@/lib/venue/data";
 import { boothState, buildPlaces, type ExhibitorMap, type Place } from "@/lib/venue/places";
@@ -18,7 +19,9 @@ import { useLiveExhibitors } from "@/components/venue/useLiveExhibitors";
 
 // The venue wayfinder: where you are, where you're going, the route on the
 // map and the steps. The URL follows along (?from=…&to=…) so a route can be
-// shared; QR stickers open it with ?from= already set.
+// shared; QR stickers open it with ?from= already set. Where you are is never
+// assumed: the first time someone chooses where to go without saying, the map
+// asks ("Where are you now?").
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 const subscribeDark = (cb: () => void) => {
@@ -36,7 +39,8 @@ export default function VenueWayfinder({
   renderedAt,
 }: {
   exhibitors: ExhibitorMap;
-  initialFrom: string;
+  /** null: not set yet (the page asks). */
+  initialFrom: string | null;
   initialTo: string | null;
   /** When the server drew this page: offline, how old the saved map is. */
   renderedAt: string;
@@ -47,10 +51,15 @@ export default function VenueWayfinder({
   const places = useMemo(() => buildPlaces(live), [live]);
   const byId = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
 
-  const [fromId, setFromId] = useState(initialFrom);
+  const [fromId, setFromId] = useState<string | null>(initialFrom);
   const [pin, setPin] = useState<Point | null>(null);
   const [toId, setToId] = useState<string | null>(initialTo);
   const [picking, setPicking] = useState(false);
+  // The map asks where you are by itself once; after a "no thanks" it waits to be asked.
+  const asked = useRef(false);
+  // The destination before this one: "At W-S4" when asked where you are.
+  const [lastTo, setLastTo] = useState<string | null>(null);
+  const [askInset, setAskInset] = useState(0);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [fitKey, setFitKey] = useState(0);
@@ -59,6 +68,7 @@ export default function VenueWayfinder({
   // "How to use the venue guide", and the example booth it showed (removed again when it closes).
   const [touring, setTouring] = useState(false);
   const tourExample = useRef<string | null>(null);
+  const tourStart = useRef(false);
   // The exhibitor card over the map (phones) that was closed, until the destination changes.
   const [peekHidden, setPeekHidden] = useState<string | null>(null);
 
@@ -67,15 +77,14 @@ export default function VenueWayfinder({
   const systemDark = useSyncExternalStore(subscribeDark, () => window.matchMedia(DARK_QUERY).matches, () => false);
   const dark = theme ? theme === "dark" : systemDark;
 
-  const fromPlace: Place | null = fromId === PIN ? null : (byId.get(fromId) ?? null);
-  const from: RouteEnd & { anchor: Point } =
-    fromId === PIN && pin
-      ? { id: PIN, kind: "entrance", code: "", name: "the spot you picked", anchor: pin }
-      : (fromPlace ?? byId.get("entrance")!);
+  const fromPlace: Place | null = fromId && fromId !== PIN ? (byId.get(fromId) ?? null) : null;
+  const from: (RouteEnd & { anchor: Point }) | null =
+    fromId === PIN && pin ? { id: PIN, kind: "entrance", code: "", name: "the spot you picked", anchor: pin } : fromPlace;
   const to = toId ? (byId.get(toId) ?? null) : null;
 
   const { pts, summary } = useMemo((): { pts: Point[] | null; summary: RouteSummary } => {
     if (!to) return { pts: null, summary: { status: "none", metres: 0, minutes: 0, steps: [] } };
+    if (!from) return { pts: null, summary: { status: "nostart", metres: 0, minutes: 0, steps: [] } };
     if (from.id === to.id || dist(from.anchor, to.anchor) < 1.5) return { pts: null, summary: { status: "same", metres: 0, minutes: 0, steps: [] } };
     const pts = route(from.anchor, to.anchor);
     if (!pts) return { pts: null, summary: { status: "unreachable", metres: 0, minutes: 0, steps: [] } };
@@ -86,7 +95,7 @@ export default function VenueWayfinder({
     };
     // from is rebuilt each render; its id and anchor are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from.id, from.anchor[0], from.anchor[1], to, places]);
+  }, [from?.id, from?.anchor[0], from?.anchor[1], to, places]);
 
   // Every change of start or destination: stop any walk preview, zoom to the new route.
   const changed = useCallback(() => {
@@ -95,23 +104,31 @@ export default function VenueWayfinder({
     setFitKey((k) => k + 1);
   }, []);
 
+  // The address the page was opened with, read once: the address-bar effect
+  // below rewrites it, and in development React runs effects twice.
+  const opened = useRef<URLSearchParams | null>(null);
+  const openedWith = () => (opened.current ??= new URLSearchParams(window.location.search));
+
   // ?tour=1 in a link opens "How to use the venue guide" once the page has settled.
-  // (Read before the address-bar effect below takes it out of the address.)
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("tour") !== "1" || navigator.webdriver) return;
+    if (openedWith().get("tour") !== "1" || navigator.webdriver) return;
     const t = setTimeout(() => setTouring(true), 1200);
     return () => clearTimeout(t);
   }, []);
 
-  // Offline, the saved page may have been drawn for another address (a
-  // sticker's ?from=Q3, say): follow the one in the address bar.
-  // (Read now, before the address-bar effect below rewrites it.)
+  // The start and destination in the address (a sticker's ?from=Q3, a shared
+  // ?to=W-S4): the page itself is the same for everyone.
   useEffect(() => {
-    const { from, to } = parseVenueQuery(Object.fromEntries(new URLSearchParams(window.location.search)), places);
+    const { from, to } = parseVenueQuery(Object.fromEntries(openedWith()), places);
     if (from === initialFrom && to === initialTo) return;
     const t = setTimeout(() => {
       setFromId(from);
       setToId(to);
+      // A shared route without a start: ask where they are.
+      if (to && !from) {
+        asked.current = true;
+        setPicking(true);
+      }
       changed();
     }, 0);
     return () => clearTimeout(t);
@@ -154,46 +171,89 @@ export default function VenueWayfinder({
   }, [picking]);
 
   const mapRef = useRef<HTMLElement>(null);
-  const chooseTo = (id: string) => {
-    const p = byId.get(id);
-    if (!p) return;
-    setToId(id);
-    changed();
-  };
-
-  // The tour's route steps need a route: if none is chosen, it borrows a booth
-  // (an exhibitor's if there is one) and gives it back when it closes.
-  const tourEnsureRoute = () => {
-    if (toId) return;
-    const example = places.find((x) => x.kind === "booth" && x.assigned) ?? byId.get("W-S4");
-    if (!example) return;
-    tourExample.current = example.id;
-    setToId(example.id);
-    changed();
-  };
-  const tourClose = () => {
-    setTouring(false);
-    if (tourExample.current && toId === tourExample.current) {
-      setToId(null);
-      changed();
-    }
-    tourExample.current = null;
-  };
-  const chooseFromList = (id: string) => {
-    chooseTo(id);
-    // On phones the map is above the list: bring it into view.
+  // On phones the map is above the list: bring it into view.
+  const showMap = () => {
     if (window.matchMedia("(max-width: 767px)").matches) {
       mapRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     }
   };
+  const chooseTo = (id: string) => {
+    const p = byId.get(id);
+    if (!p) return;
+    if (toId && toId !== id && toId !== tourExample.current) setLastTo(toId);
+    setToId(id);
+    // Somewhere to go but no start: ask, rather than guess the entrance.
+    if (!fromId && !asked.current) {
+      asked.current = true;
+      setPicking(true);
+    }
+    changed();
+  };
+  /** Where you are, from the "Where are you now?" card or the list. */
+  const chooseFrom = (id: string) => {
+    setFromId(id);
+    if (id !== PIN) setPin(null);
+    setPicking(false);
+    changed();
+  };
+  const togglePicking = () => {
+    if (!picking) showMap();
+    setPicking((x) => !x);
+  };
+  const openTour = () => {
+    setPicking(false);
+    setTouring(true);
+  };
+
+  // The tour's route steps need a route: if none is chosen, it borrows a booth
+  // (an exhibitor's if there is one), and the entrance if no start is set, and
+  // gives them back when it closes.
+  const tourEnsureRoute = () => {
+    if (!fromId) {
+      tourStart.current = true;
+      setFromId("entrance");
+    }
+    if (!toId) {
+      const example = places.find((x) => x.kind === "booth" && x.assigned) ?? byId.get("W-S4");
+      if (example) {
+        tourExample.current = example.id;
+        setToId(example.id);
+      }
+    }
+    changed();
+  };
+  const tourClose = () => {
+    setTouring(false);
+    if (tourExample.current && toId === tourExample.current) setToId(null);
+    if (tourStart.current && fromId === "entrance") setFromId(null);
+    if (tourExample.current || tourStart.current) changed();
+    tourExample.current = null;
+    tourStart.current = false;
+  };
+  const chooseFromList = (id: string) => {
+    chooseTo(id);
+    showMap();
+  };
 
   const peek = to?.kind === "booth" && !picking && peekHidden !== to.id ? to : null;
 
-  const fromLabel =
-    fromId === PIN ? "Spot you picked on the map" : from.kind === "booth" && fromPlace ? `${from.code} · ${boothState(fromPlace)}` : from.name;
+  const fromLabel = !from
+    ? "— not set yet"
+    : fromId === PIN
+      ? "Spot you picked on the map"
+      : from.kind === "booth" && fromPlace
+        ? `${from.code} · ${boothState(fromPlace)}`
+        : from.name;
 
   // The same, short enough for the booth card on a phone.
-  const cardFrom = fromId === PIN ? "your spot" : from.kind === "qr" && fromPlace ? fromPlace.name.replace(/^QR point, /, "") : fromLabel;
+  const cardFrom = !from
+    ? ""
+    : fromId === PIN
+      ? "your spot"
+      : from.kind === "qr" && fromPlace
+        ? fromPlace.name.replace(/^QR point, /, "")
+        : fromLabel;
+  const last = lastTo && lastTo !== toId && lastTo !== fromId ? (byId.get(lastTo) ?? null) : null;
 
   return (
     // Nothing may widen the page sideways on a phone (the map pans inside its own box).
@@ -203,16 +263,13 @@ export default function VenueWayfinder({
         <aside aria-label="Venue guide" className="order-2 min-w-0 px-4 py-6 sm:px-6 md:order-none md:overflow-y-auto md:border-r md:border-line md:px-5">
           <WayfinderPanel
             places={places}
-            fromValue={fromId === PIN ? PIN : from.id}
+            fromValue={fromId === PIN ? PIN : (from?.id ?? "")}
             fromLabel={fromLabel}
+            fromSet={!!from}
             hasPin={!!pin}
-            onFromChange={(v) => {
-              setFromId(v);
-              if (v !== PIN) setPin(null);
-              changed();
-            }}
+            onFromChange={chooseFrom}
             picking={picking}
-            onTogglePicking={() => setPicking((x) => !x)}
+            onTogglePicking={togglePicking}
             query={query}
             onQuery={setQuery}
             filter={filter}
@@ -222,27 +279,30 @@ export default function VenueWayfinder({
             summary={summary}
             activeStep={activeStep}
             // Swapping makes the destination the start; a QR point, the entrance or a picked spot can't be a destination.
-            canSwap={!!to && fromId !== PIN && from.kind !== "qr" && from.kind !== "entrance"}
+            canSwap={!!to && !!fromPlace && fromPlace.kind !== "qr" && fromPlace.kind !== "entrance"}
             onWalk={() => setWalkKey((k) => k + 1)}
             walked={walkKey > 0}
             onSwap={() => {
-              if (!to) return;
+              if (!to || !fromPlace) return;
               setFromId(to.id);
-              setToId(from.id);
+              setToId(fromPlace.id);
               changed();
             }}
             onShowRoute={() => setFitKey((k) => k + 1)}
-            onHelp={() => setTouring(true)}
+            onHelp={openTour}
           />
         </aside>
         <section ref={mapRef} aria-label="Venue map" data-tour="map" className="relative order-1 h-[58svh] min-h-[21rem] min-w-0 overflow-hidden scroll-mt-16 md:order-none md:h-auto md:min-h-0">
           {peek && (
             <BoothPeek key={peek.id} place={peek} from={cardFrom} onSetStart={() => setPicking(true)} onClose={() => setPeekHidden(peek.id)} />
           )}
+          {picking && !touring && (
+            <WhereAreYou places={places} last={last} onChoose={chooseFrom} onClose={() => setPicking(false)} onHeight={setAskInset} />
+          )}
           {changedAt && <UpdatedNotice key={changedAt} />}
           <VenueMap
             places={places}
-            fromPt={from.anchor}
+            fromPt={from?.anchor ?? null}
             to={to}
             pts={pts}
             steps={summary.steps}
@@ -250,19 +310,17 @@ export default function VenueWayfinder({
             fitKey={fitKey}
             walkKey={walkKey}
             onWalk={() => setWalkKey((k) => k + 1)}
-            onTogglePicking={() => setPicking((x) => !x)}
-            onHelp={() => setTouring(true)}
+            onTogglePicking={togglePicking}
+            onHelp={openTour}
             dark={dark}
             onToggleTheme={() => setTheme(dark ? "light" : "dark")}
             onActiveStep={setActiveStep}
-            insetTop={peek ? PEEK_INSET : 0}
+            insetTop={peek ? PEEK_INSET : picking && !touring ? askInset : 0}
             onTapPlace={chooseTo}
             onPick={(pt) => {
               // Stand on the nearest walkable spot, not inside a booth or a wall.
               setPin(cellCenter(snap(pt)));
-              setFromId(PIN);
-              setPicking(false);
-              changed();
+              chooseFrom(PIN);
             }}
           />
         </section>

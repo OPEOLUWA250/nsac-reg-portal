@@ -45,7 +45,8 @@ const STEP_ICON: Record<StepType, IconDefinition> = {
 };
 
 export interface RouteSummary {
-  status: "none" | "same" | "unreachable" | "ok";
+  /** nostart: a destination, but where you are isn't set yet. */
+  status: "none" | "nostart" | "same" | "unreachable" | "ok";
   metres: number;
   minutes: number;
   steps: Step[];
@@ -55,6 +56,8 @@ interface Props {
   places: Place[];
   fromValue: string;
   fromLabel: string;
+  /** Where you are has been given (nothing is assumed). */
+  fromSet: boolean;
   hasPin: boolean;
   onFromChange: (value: string) => void;
   picking: boolean;
@@ -137,7 +140,7 @@ export default function WayfinderPanel(p: Props) {
           <Chip dot="var(--color-gold)">Draft floor plan</Chip>
         </div>
         <h1 className="font-display text-3xl font-extrabold text-blue">Find your way around the venue</h1>
-        <p className="text-sm text-ink-3">Choose where you are, then search for a booth number, room or desk. The map draws your walking route.</p>
+        <p className="text-sm text-ink-3">Search for a booth number, room or desk, and tell us where you are. The map draws your walking route.</p>
         <button type="button" onClick={p.onHelp} className={buttonClass("outline", "sm")}>
           <FaIcon icon={faCircleQuestion} />
           How to use the venue guide
@@ -163,6 +166,11 @@ export default function WayfinderPanel(p: Props) {
             aria-describedby="venue-from-hint"
             className={inputClass(false, "min-w-0 flex-1")}
           >
+            {!p.fromSet && (
+              <option value="" disabled>
+                Not set yet
+              </option>
+            )}
             {p.hasPin && <option value={PIN}>Spot you picked on the map</option>}
             {fromGroups.map(([label, test]) => (
               <optgroup key={label} label={label}>
@@ -330,7 +338,7 @@ function RouteCard(p: Props) {
           <span aria-hidden="true" className="h-3 w-3 justify-self-center rounded-full bg-[var(--map-you)] ring-2 ring-surface outline outline-1 outline-[var(--map-you)]" />
           <span>
             <span className="text-ink-3">From </span>
-            <strong className="font-semibold">{p.fromLabel}</strong>
+            {p.fromSet ? <strong className="font-semibold">{p.fromLabel}</strong> : <span className="text-ink-3">{p.fromLabel}</span>}
           </span>
         </p>
         <p className="grid grid-cols-[1rem_1fr] items-center gap-2 text-sm">
@@ -374,6 +382,25 @@ function RouteCard(p: Props) {
 
       {summary.status === "none" && (
         <p className="border-t border-line px-4 py-3 text-sm text-ink-3">Search above, pick a place from the list, or tap a booth on the map.</p>
+      )}
+      {summary.status === "nostart" && (
+        <div className="space-y-3 border-t border-line px-4 py-3">
+          <p className="text-sm text-ink-2">
+            Tell us where you are and your route appears: tap the spot on the map where you&apos;re standing, or type the booth next to you.
+          </p>
+          {!p.picking && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={p.onTogglePicking} className={buttonClass("secondary", "sm")}>
+                <FaIcon icon={faLocationCrosshairs} />
+                Set where you are
+              </button>
+              <button type="button" onClick={() => p.onFromChange("entrance")} className={buttonClass("outline", "sm")}>
+                <FaIcon icon={faDoorOpen} />
+                From the entrance
+              </button>
+            </div>
+          )}
+        </div>
       )}
       {summary.status === "same" && <p className="border-t border-line px-4 py-3 text-sm text-ink-3">You are already here.</p>}
       {summary.status === "unreachable" && (

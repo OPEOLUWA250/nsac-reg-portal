@@ -75,7 +75,7 @@ export function BoothPeek({
   onClose,
 }: {
   place: Place;
-  /** Where the route starts, e.g. "Main entrance door". */
+  /** Where the route starts, e.g. "Main entrance door"; "" while not set. */
   from: string;
   onSetStart: () => void;
   onClose: () => void;
@@ -123,7 +123,13 @@ export function BoothPeek({
       </div>
       <div className="flex min-h-9 items-center gap-3 border-t border-line pt-1 text-sm">
         <span className="min-w-0 truncate text-ink-3">
-          From <span className="font-semibold text-ink">{from}</span>
+          {from ? (
+            <>
+              From <span className="font-semibold text-ink">{from}</span>
+            </>
+          ) : (
+            "Where are you now?"
+          )}
         </span>
         <button
           type="button"
@@ -131,7 +137,8 @@ export function BoothPeek({
           className="inline-flex min-h-9 shrink-0 items-center gap-1.5 font-semibold text-blue underline underline-offset-2"
         >
           <FaIcon icon={faLocationCrosshairs} className="h-3.5 w-3.5" />
-          Change<span className="sr-only"> where you are starting from</span>
+          {from ? "Change" : "Set it"}
+          <span className="sr-only"> where you are starting from</span>
         </button>
       </div>
     </div>

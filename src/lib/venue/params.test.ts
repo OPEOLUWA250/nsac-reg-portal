@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildPlaces } from "@/lib/venue/places";
-import { DEFAULT_FROM, parseVenueQuery, venueQuery } from "@/lib/venue/params";
+import { parseVenueQuery, venueQuery } from "@/lib/venue/params";
 
 const places = buildPlaces();
 const byId = (id: string) => places.find((p) => p.id === id)!;
@@ -27,10 +27,11 @@ describe("venue URL", () => {
     expect(parseVenueQuery({ to: "rg2" }, places).to).toBe("regE");
   });
 
-  it("falls back to the defaults for unknown or missing codes", () => {
-    expect(parseVenueQuery({}, places)).toEqual({ from: DEFAULT_FROM, to: null });
-    expect(parseVenueQuery({ from: "Z9", to: "W-S99" }, places)).toEqual({ from: DEFAULT_FROM, to: null });
-    expect(parseVenueQuery({ from: "", to: "--" }, places)).toEqual({ from: DEFAULT_FROM, to: null });
+  it("assumes no start for unknown or missing codes", () => {
+    expect(parseVenueQuery({}, places)).toEqual({ from: null, to: null });
+    expect(parseVenueQuery({ to: "W-S4" }, places)).toEqual({ from: null, to: "W-S4" });
+    expect(parseVenueQuery({ from: "Z9", to: "W-S99" }, places)).toEqual({ from: null, to: null });
+    expect(parseVenueQuery({ from: "", to: "--" }, places)).toEqual({ from: null, to: null });
   });
 
   it("doesn't take a QR point as a destination", () => {
@@ -41,9 +42,10 @@ describe("venue URL", () => {
     expect(parseVenueQuery({ to: ["E-S1", "E-S2"] }, places).to).toBe("E-S1");
   });
 
-  it("writes the route back as codes, leaving out the default start", () => {
+  it("writes the route back as codes, leaving out an end that isn't set", () => {
     expect(venueQuery(byId("Q1"), byId("E-L2"))).toBe("?from=Q1&to=E-L2");
-    expect(venueQuery(byId(DEFAULT_FROM), byId("W-S4"))).toBe("?to=W-S4");
-    expect(venueQuery(byId(DEFAULT_FROM), null)).toBe("");
+    expect(venueQuery(byId("entrance"), byId("W-S4"))).toBe("?from=IN&to=W-S4");
+    expect(venueQuery(null, byId("W-S4"))).toBe("?to=W-S4");
+    expect(venueQuery(null, null)).toBe("");
   });
 });

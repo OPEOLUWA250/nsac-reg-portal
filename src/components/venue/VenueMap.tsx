@@ -73,7 +73,8 @@ const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("
 
 interface Props {
   places: Place[];
-  fromPt: Point;
+  /** Where you are; null until it's set. */
+  fromPt: Point | null;
   to: Place | null;
   pts: Point[] | null;
   steps: Step[];
@@ -175,11 +176,15 @@ export default function VenueMap(props: Props) {
     animateTo({ x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - h / 2, w, h });
   }
 
-  /** Zoom to the route, or to start and destination, or show the whole venue. */
+  /**
+   * Zoom to the route, or to start and destination, or show the whole venue
+   * (also while you're asked where you are, so you can find yourself on it).
+   */
   function fitCurrent() {
-    const { pts, to, fromPt } = latest.current;
+    const { pts, to, fromPt, picking } = latest.current;
     if (pts) fitPoints(pts);
-    else if (to) fitPoints([fromPt, to.anchor], 14);
+    else if (to && fromPt) fitPoints([fromPt, to.anchor], 14);
+    else if (to && !picking) fitPoints([to.anchor], 14);
     else animateTo(FULL);
   }
 
@@ -433,26 +438,26 @@ export default function VenueMap(props: Props) {
               <circle cx={0} cy={-2.1} r={0.42} fill="var(--map-casing)" />
             </g>
           )}
-          <circle cx={fromPt[0]} cy={fromPt[1]} r={1.1} fill="var(--map-you)" className="venue-pulse" />
-          <circle cx={fromPt[0]} cy={fromPt[1]} r={1.05} fill="var(--map-you)" stroke="var(--map-casing)" strokeWidth={0.38} />
+          {fromPt && (
+            <>
+              <circle cx={fromPt[0]} cy={fromPt[1]} r={1.1} fill="var(--map-you)" className="venue-pulse" />
+              <circle cx={fromPt[0]} cy={fromPt[1]} r={1.05} fill="var(--map-you)" stroke="var(--map-casing)" strokeWidth={0.38} />
+            </>
+          )}
           {/* The person: placed, turned and walked by the effect above. */}
           <g ref={walkerRef} opacity={0} aria-hidden="true" pointerEvents="none">
             <PersonBadge figureRef={figureRef} />
           </g>
           {/* Grab your position here and drop it where you are (a big target for fingers). */}
-          <circle data-you cx={fromPt[0]} cy={fromPt[1]} r={3.6} fill="transparent" className="cursor-move">
-            <title>Your position: drag it to where you are</title>
-          </circle>
+          {fromPt && (
+            <circle data-you cx={fromPt[0]} cy={fromPt[1]} r={3.6} fill="transparent" className="cursor-move">
+              <title>Your position: drag it to where you are</title>
+            </circle>
+          )}
           <g ref={ghostRef} opacity={0} aria-hidden="true" pointerEvents="none">
             <PersonBadge />
           </g>
         </svg>
-
-        {picking && (
-          <p className="pointer-events-none absolute left-1/2 top-3 max-w-[calc(100%-7rem)] -translate-x-1/2 rounded-md bg-gold px-4 py-2 text-center text-sm font-semibold text-black">
-            Tap the map where you are standing
-          </p>
-        )}
 
         <div className="absolute right-3 top-3 flex flex-col gap-2">
           <MapButton label="How to use the venue guide" onClick={props.onHelp} icon={faCircleQuestion} tour="help" />

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import VenueWayfinder from "@/components/venue/VenueWayfinder";
 import { getBoothAssignments } from "@/lib/server/booth-assignments";
-import { DEFAULT_FROM } from "@/lib/venue/params";
 import { EVENT_INFO } from "@/lib/event-info";
 
 // One copy of the page for everyone, served from the CDN, so thousands of
@@ -23,5 +22,5 @@ export const metadata: Metadata = {
 
 export default async function VenuePage() {
   const exhibitors = await getBoothAssignments();
-  return <VenueWayfinder exhibitors={exhibitors} initialFrom={DEFAULT_FROM} initialTo={null} renderedAt={new Date().toISOString()} />;
+  return <VenueWayfinder exhibitors={exhibitors} initialFrom={null} initialTo={null} renderedAt={new Date().toISOString()} />;
 }

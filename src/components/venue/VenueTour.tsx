@@ -51,7 +51,7 @@ export const TOUR_STEPS: Step[] = [
     id: "start",
     prefer: ["left", "bottom"],
     title: "Tell us where you are",
-    text: "Tap this button, then tap the spot where you're standing. You can also drag the blue person to where you are. Your route starts from there.",
+    text: "When you choose where to go, the guide asks where you are: tap the exact spot on the map, or type the number of the booth next to you. Moved? Press this button, or drag the blue person, to update it.",
   },
   {
     id: "route",
