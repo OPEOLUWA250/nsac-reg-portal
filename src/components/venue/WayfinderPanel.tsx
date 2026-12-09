@@ -9,7 +9,7 @@ import {
   faFlagCheckered,
   faLocationCrosshairs,
   faPersonWalking,
-  faQrcode,
+  faCircleQuestion,
   faRightLeft,
   faRotateLeft,
   faRoute,
@@ -73,6 +73,8 @@ interface Props {
   walked: boolean;
   onSwap: () => void;
   onShowRoute: () => void;
+  /** Opens "How to use the venue guide". */
+  onHelp: () => void;
 }
 
 const fold = (s: string) =>
@@ -120,7 +122,8 @@ export default function WayfinderPanel(p: Props) {
   const directory = p.filter === "exhibitors";
 
   const fromGroups: [string, (x: Place) => boolean][] = [
-    ["Entrance and QR points", (x) => x.kind === "entrance" || x.kind === "qr"],
+    // QR points aren't on the map any more: only listed while a sticker's link set one.
+    ["Entrance", (x) => x.kind === "entrance" || (x.kind === "qr" && x.id === p.fromValue)],
     ["Rooms and areas", (x) => x.kind === "room"],
     ["Facilities", (x) => x.kind === "facility"],
     ["Booths", (x) => x.kind === "booth"],
@@ -135,6 +138,10 @@ export default function WayfinderPanel(p: Props) {
         </div>
         <h1 className="font-display text-3xl font-extrabold text-blue">Find your way around the venue</h1>
         <p className="text-sm text-ink-3">Choose where you are, then search for a booth number, room or desk. The map draws your walking route.</p>
+        <button type="button" onClick={p.onHelp} className={buttonClass("outline", "sm")}>
+          <FaIcon icon={faCircleQuestion} />
+          How to use the venue guide
+        </button>
       </header>
 
       <Field
@@ -142,8 +149,8 @@ export default function WayfinderPanel(p: Props) {
         label="You are at"
         hint={
           <>
-            <FaIcon icon={faQrcode} className="mr-1.5 inline h-3.5 w-3.5 align-[-2px] text-blue" />
-            At the venue, scan a QR sticker to set this for you. On the map, tap a QR point to do the same.
+            <FaIcon icon={faLocationCrosshairs} className="mr-1.5 inline h-3.5 w-3.5 align-[-2px] text-blue" />
+            Pick a place from the list, or press Pick on map and tap where you are standing.
           </>
         }
       >
@@ -180,26 +187,28 @@ export default function WayfinderPanel(p: Props) {
       </Field>
 
       <div className="space-y-3">
-        <Field id="venue-to" label="Where to?" hint="A booth number such as W-S4, a company or a room.">
-          <input
-            id="venue-to"
-            type="search"
-            value={p.query}
-            onChange={(e) => p.onQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && results[0]) {
-                e.preventDefault();
-                p.onChooseTo(results[0].id);
-              }
-            }}
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby="venue-to-hint"
-            aria-controls="venue-results"
-            className={inputClass()}
-          />
-        </Field>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
+        <div data-tour="search">
+          <Field id="venue-to" label="Where to?" hint="A booth number such as W-S4, a company or a room.">
+            <input
+              id="venue-to"
+              type="search"
+              value={p.query}
+              onChange={(e) => p.onQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && results[0]) {
+                  e.preventDefault();
+                  p.onChooseTo(results[0].id);
+                }
+              }}
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby="venue-to-hint"
+              aria-controls="venue-results"
+              className={inputClass()}
+            />
+          </Field>
+        </div>
+        <div data-tour="browse" className="flex flex-wrap gap-2" role="group" aria-label="Show">
           {FILTERS.map(([f, label]) => (
             <button
               key={f}
@@ -218,7 +227,9 @@ export default function WayfinderPanel(p: Props) {
       </div>
 
       {p.to?.assigned && <ExhibitorCard key={p.to.id} place={p.to} />}
-      <RouteCard {...p} />
+      <div data-tour="route">
+        <RouteCard {...p} />
+      </div>
 
       <section aria-labelledby="venue-results-label" className="space-y-2">
         <h2 id="venue-results-label" className="text-xs font-semibold uppercase tracking-wider text-ink-3">

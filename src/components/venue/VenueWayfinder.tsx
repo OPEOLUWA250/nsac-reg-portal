@@ -6,6 +6,7 @@ import FaIcon from "@/components/FaIcon";
 import { cx } from "@/components/ui";
 import VenueMap from "@/components/venue/VenueMap";
 import { BoothPeek } from "@/components/venue/ExhibitorCard";
+import VenueTour from "@/components/venue/VenueTour";
 import WayfinderPanel, { PIN, type Filter, type RouteSummary } from "@/components/venue/WayfinderPanel";
 import { BOOTHS, ENTRANCE, METRES_PER_UNIT, WALK_SPEED_MPS, type Point } from "@/lib/venue/data";
 import { boothState, buildPlaces, type ExhibitorMap, type Place } from "@/lib/venue/places";
@@ -55,6 +56,9 @@ export default function VenueWayfinder({
   const [fitKey, setFitKey] = useState(0);
   const [walkKey, setWalkKey] = useState(0);
   const [activeStep, setActiveStep] = useState<number | null>(null);
+  // "How to use the venue guide", and the example booth it showed (removed again when it closes).
+  const [touring, setTouring] = useState(false);
+  const tourExample = useRef<string | null>(null);
   // The exhibitor card over the map (phones) that was closed, until the destination changes.
   const [peekHidden, setPeekHidden] = useState<string | null>(null);
 
@@ -89,6 +93,14 @@ export default function VenueWayfinder({
     setWalkKey(0);
     setActiveStep(null);
     setFitKey((k) => k + 1);
+  }, []);
+
+  // ?tour=1 in a link opens "How to use the venue guide" once the page has settled.
+  // (Read before the address-bar effect below takes it out of the address.)
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tour") !== "1" || navigator.webdriver) return;
+    const t = setTimeout(() => setTouring(true), 1200);
+    return () => clearTimeout(t);
   }, []);
 
   // Offline, the saved page may have been drawn for another address (a
@@ -145,12 +157,27 @@ export default function VenueWayfinder({
   const chooseTo = (id: string) => {
     const p = byId.get(id);
     if (!p) return;
-    if (p.kind === "qr") {
-      // Tapping a QR point on the map is the same as scanning its sticker.
-      setFromId(id);
-      setPin(null);
-    } else setToId(id);
+    setToId(id);
     changed();
+  };
+
+  // The tour's route steps need a route: if none is chosen, it borrows a booth
+  // (an exhibitor's if there is one) and gives it back when it closes.
+  const tourEnsureRoute = () => {
+    if (toId) return;
+    const example = places.find((x) => x.kind === "booth" && x.assigned) ?? byId.get("W-S4");
+    if (!example) return;
+    tourExample.current = example.id;
+    setToId(example.id);
+    changed();
+  };
+  const tourClose = () => {
+    setTouring(false);
+    if (tourExample.current && toId === tourExample.current) {
+      setToId(null);
+      changed();
+    }
+    tourExample.current = null;
   };
   const chooseFromList = (id: string) => {
     chooseTo(id);
@@ -205,9 +232,10 @@ export default function VenueWayfinder({
               changed();
             }}
             onShowRoute={() => setFitKey((k) => k + 1)}
+            onHelp={() => setTouring(true)}
           />
         </aside>
-        <section ref={mapRef} aria-label="Venue map" className="relative order-1 h-[58svh] min-h-[21rem] min-w-0 overflow-hidden scroll-mt-16 md:order-none md:h-auto md:min-h-0">
+        <section ref={mapRef} aria-label="Venue map" data-tour="map" className="relative order-1 h-[58svh] min-h-[21rem] min-w-0 overflow-hidden scroll-mt-16 md:order-none md:h-auto md:min-h-0">
           {peek && (
             <BoothPeek key={peek.id} place={peek} from={cardFrom} onSetStart={() => setPicking(true)} onClose={() => setPeekHidden(peek.id)} />
           )}
@@ -223,6 +251,7 @@ export default function VenueWayfinder({
             walkKey={walkKey}
             onWalk={() => setWalkKey((k) => k + 1)}
             onTogglePicking={() => setPicking((x) => !x)}
+            onHelp={() => setTouring(true)}
             dark={dark}
             onToggleTheme={() => setTheme(dark ? "light" : "dark")}
             onActiveStep={setActiveStep}
@@ -238,6 +267,7 @@ export default function VenueWayfinder({
           />
         </section>
       </div>
+      {touring && <VenueTour ensureRoute={tourEnsureRoute} playWalk={() => setWalkKey((k) => k + 1)} onClose={tourClose} />}
     </main>
   );
 }

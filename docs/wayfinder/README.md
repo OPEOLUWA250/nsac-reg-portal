@@ -17,12 +17,17 @@ in Dakar, with walking directions. Built from the approved prototype
 | Booth assignments (Supabase) and the admin editor | `src/lib/server/booth-assignments.ts`, `src/app/api/admin/booths/route.ts`, `src/components/admin/BoothsPanel.tsx` |
 | The page | `src/app/venue/page.tsx`, `src/components/venue/*` |
 | Printable QR stickers (staff) | `src/app/admin/venue-stickers/page.tsx`, at `/admin/venue-stickers` |
+| "How to use the venue guide" tour | `src/components/venue/VenueTour.tsx` (steps point at elements with `data-tour`) |
 
 Tests: `npx vitest run src/lib/venue`.
 
 ## Links
 
-- `/venue?from=Q3`: start at a QR point (what the stickers link to).
+- `/venue?from=Q3`: start at a QR point (what the stickers link to). QR points
+  aren't drawn on the map: visitors set where they are with "Set where you
+  are" on the map (or Pick on map), by dragging the person, or from the list.
+- `/venue?tour=1`: opens "How to use the venue guide" (it never opens by
+  itself; the map's ? button and the button under the title open it too).
 - `/venue?to=W-S4`: route from the main entrance to a booth.
 - `/venue?from=Q1&to=E-L2`: both.
 

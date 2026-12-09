@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   faCamera,
+  faCircleQuestion,
   faCircleInfo,
   faExpand,
   faIdBadge,
@@ -29,7 +30,6 @@ import {
   MAP_H,
   MAP_LABELS,
   MAP_W,
-  QR_POINTS,
   TABLES,
   ZONES,
   type FacilityCategory,
@@ -86,6 +86,8 @@ interface Props {
   onWalk: () => void;
   /** Starts (or cancels) choosing where you are by tapping the map. */
   onTogglePicking: () => void;
+  /** Opens "How to use the venue guide". */
+  onHelp: () => void;
   dark: boolean;
   onToggleTheme: () => void;
   onActiveStep: (i: number | null) => void;
@@ -420,8 +422,6 @@ export default function VenueMap(props: Props) {
             </g>
           )}
 
-          <QrMarkers />
-
           {to && (
             <g transform={`translate(${to.anchor[0]} ${to.anchor[1]}) scale(1.4)`} aria-hidden="true">
               <path
@@ -455,6 +455,7 @@ export default function VenueMap(props: Props) {
         )}
 
         <div className="absolute right-3 top-3 flex flex-col gap-2">
+          <MapButton label="How to use the venue guide" onClick={props.onHelp} icon={faCircleQuestion} tour="help" />
           <MapButton label="Zoom in" onClick={() => zoomCentre(1 / 1.4)} icon={faPlus} />
           <MapButton label="Zoom out" onClick={() => zoomCentre(1.4)} icon={faMinus} />
           <MapButton label="Show the whole venue" onClick={() => animateTo(FULL)} icon={faExpand} />
@@ -464,6 +465,7 @@ export default function VenueMap(props: Props) {
             onClick={props.onTogglePicking}
             icon={picking ? faXmark : faLocationCrosshairs}
             highlight={picking}
+            tour="start"
           />
           {pts && <MapButton label={walkKey ? "Replay the walk" : "Preview the walk"} onClick={props.onWalk} icon={faPersonWalking} highlight />}
         </div>
@@ -486,11 +488,25 @@ function PersonBadge({ figureRef }: { figureRef?: React.Ref<SVGGElement> }) {
   );
 }
 
-function MapButton({ label, onClick, icon, highlight }: { label: string; onClick: () => void; icon: IconDefinition; highlight?: boolean }) {
+function MapButton({
+  label,
+  onClick,
+  icon,
+  highlight,
+  tour,
+}: {
+  label: string;
+  onClick: () => void;
+  icon: IconDefinition;
+  highlight?: boolean;
+  /** What the guided tour calls this button (VenueTour). */
+  tour?: string;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
+      data-tour={tour}
       aria-label={label}
       title={label}
       className={cx(
@@ -710,22 +726,6 @@ function BoothShape({ place: p, selected, faded = false }: { place: Place; selec
           {sub}
         </text>
       )}
-    </g>
-  );
-}
-
-function QrMarkers() {
-  return (
-    <g>
-      {QR_POINTS.map(({ id, area, anchor: [x, y] }) => (
-        <g key={id} data-id={id} className="cursor-pointer">
-          <title>{`QR point, ${area}. Tap to start from here.`}</title>
-          {/* A bigger invisible target, easier to hit with a finger */}
-          <rect x={x - 1.4} y={y - 1.4} width={2.8} height={2.8} fill="transparent" />
-          <rect x={x - 0.7} y={y - 0.7} width={1.4} height={1.4} rx={0.15} fill="var(--color-surface)" stroke="var(--map-wall)" strokeWidth={0.26} />
-          <rect x={x - 0.25} y={y - 0.25} width={0.5} height={0.5} fill="var(--map-wall)" />
-        </g>
-      ))}
     </g>
   );
 }
