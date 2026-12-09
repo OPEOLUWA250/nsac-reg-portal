@@ -22,6 +22,11 @@ in Dakar, with walking directions. Built from the approved prototype
 
 Tests: `npx vitest run src/lib/venue`.
 
+**Hidden on the live site since 2026-12-09.** `VENUE_PUBLISHED` in
+`src/lib/venue/visibility.ts` is `false`: no "Floor Plan" link, and `/venue`
+answers "not found" (localhost still shows it). Booths can still be assigned in
+the admin. To publish: set it to `true` and push.
+
 ## Links
 
 - `/venue?from=Q3`: start at a QR point (what the stickers link to). QR points

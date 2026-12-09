@@ -87,6 +87,8 @@ async function page(req) {
   try {
     const res = await withTimeout(fetch(req), NETWORK_TIMEOUT_MS);
     if (res.ok) await cache.put(PAGE, res.clone());
+    // The page has been taken down (hidden): forget the saved copy too.
+    else if (res.status === 404) await caches.delete(CACHE);
     return res;
   } catch {
     const saved = await cache.match(PAGE);

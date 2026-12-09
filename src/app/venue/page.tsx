@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import VenueWayfinder from "@/components/venue/VenueWayfinder";
 import { getBoothAssignments } from "@/lib/server/booth-assignments";
 import { EVENT_INFO } from "@/lib/event-info";
+import { VENUE_VISIBLE } from "@/lib/venue/visibility";
 
 // One copy of the page for everyone, served from the CDN, so thousands of
 // visitors at once cost the same as one (src/lib/venue/live.ts). It is drawn
@@ -21,6 +23,8 @@ export const metadata: Metadata = {
 };
 
 export default async function VenuePage() {
+  // Hidden on the live site until it's published (src/lib/venue/visibility.ts).
+  if (!VENUE_VISIBLE) notFound();
   const exhibitors = await getBoothAssignments();
   return <VenueWayfinder exhibitors={exhibitors} initialFrom={null} initialTo={null} renderedAt={new Date().toISOString()} />;
 }

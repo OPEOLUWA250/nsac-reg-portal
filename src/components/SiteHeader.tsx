@@ -9,6 +9,7 @@ import BrandLogo from "@/components/BrandLogo";
 import { useSiteLanguage } from "@/lib/site-language";
 import { SITE_COPY } from "@/lib/site-copy";
 import { EVENT_INFO } from "@/lib/event-info";
+import { VENUE_VISIBLE } from "@/lib/venue/visibility";
 
 // Public header. Staff pages (/admin, /checkin) aren't linked from here:
 // staff know their addresses, and visitors don't need to see them. The text
@@ -78,16 +79,18 @@ export default function SiteHeader() {
 
         {!staffPage && (
           <div className="flex items-center gap-2 max-sm:hidden">
-            <Link
-              href="/venue"
-              aria-current={onVenue ? "page" : undefined}
-              className={cx(
-                "inline-flex min-h-9 items-center rounded-md px-3 text-sm font-semibold transition-colors duration-150 hover:bg-white/10 active:bg-white/15",
-                onVenue ? "text-white" : "text-white/80 hover:text-white"
-              )}
-            >
-              {t.venue}
-            </Link>
+            {VENUE_VISIBLE && (
+              <Link
+                href="/venue"
+                aria-current={onVenue ? "page" : undefined}
+                className={cx(
+                  "inline-flex min-h-9 items-center rounded-md px-3 text-sm font-semibold transition-colors duration-150 hover:bg-white/10 active:bg-white/15",
+                  onVenue ? "text-white" : "text-white/80 hover:text-white"
+                )}
+              >
+                {t.venue}
+              </Link>
+            )}
             <Link
               href="/media-accreditation"
               aria-current={onMediaAccreditation ? "page" : undefined}
@@ -138,7 +141,7 @@ export default function SiteHeader() {
             <div>
               <MenuLink href={`/?lang=${lang}`} active={onForm} onClick={close}>{t.form}</MenuLink>
               <MenuLink href="/flyer" active={pathname.startsWith("/flyer")} onClick={close}>{t.flyer}</MenuLink>
-              <MenuLink href="/venue" active={onVenue} onClick={close}>{t.venue}</MenuLink>
+              {VENUE_VISIBLE && <MenuLink href="/venue" active={onVenue} onClick={close}>{t.venue}</MenuLink>}
               <MenuLink href="/media-accreditation" active={onMediaAccreditation} onClick={close}>{t.mediaAccreditation}</MenuLink>
             </div>
             <div className="border-t border-line pt-3">

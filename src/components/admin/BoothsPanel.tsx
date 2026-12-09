@@ -28,6 +28,7 @@ import { BOOTH_FILL, FloorPlan } from "@/components/venue/VenueMap";
 import { relativeTime } from "@/lib/admin-format";
 import { BOOTHS, BOOTH_SIZE_LABEL, MAP_H, MAP_W, ZONES } from "@/lib/venue/data";
 import { buildPlaces, type ExhibitorMap } from "@/lib/venue/places";
+import { VENUE_VISIBLE } from "@/lib/venue/visibility";
 import { LIMITS, parseBoothAssignment, type AssignmentStatus, type BoothAssignmentInput, type BoothFieldErrors } from "@/lib/venue/booth-fields";
 
 // /admin/booths: which company has which booth. Pick a booth on the plan or
@@ -204,13 +205,18 @@ export default function BoothsPanel() {
       <PageHeader
         eyebrow="Venue map"
         title="Booths"
-        description="Assign each booth to its exhibitor. Sold booths show the company's name on the venue map: on the booth, in search, in the exhibitor list and in the directions. Reserved booths show as reserved, without the name."
+        description={
+          "Assign each booth to its exhibitor. Sold booths show the company's name on the venue map: on the booth, in search, in the exhibitor list and in the directions. Reserved booths show as reserved, without the name." +
+          (VENUE_VISIBLE ? "" : " The public venue map is hidden for now: changes are saved and appear when it's published.")
+        }
         actions={
           <>
-            <ButtonLink href="/venue" target="_blank" variant="outline">
-              <FaIcon icon={faArrowUpRightFromSquare} className="h-3.5 w-3.5" />
-              Open the venue map
-            </ButtonLink>
+            {VENUE_VISIBLE && (
+              <ButtonLink href="/venue" target="_blank" variant="outline">
+                <FaIcon icon={faArrowUpRightFromSquare} className="h-3.5 w-3.5" />
+                Open the venue map
+              </ButtonLink>
+            )}
             <ButtonLink href="/admin/venue-stickers" variant="outline">
               <FaIcon icon={faQrcode} />
               QR stickers
@@ -373,9 +379,11 @@ export default function BoothsPanel() {
                     {notice && !dirty && (
                       <Alert tone="success">
                         {notice}{" "}
-                        <Link href={`/venue?to=${booth.code}`} target="_blank" className={linkClass}>
-                          See it on the map
-                        </Link>
+                        {VENUE_VISIBLE && (
+                          <Link href={`/venue?to=${booth.code}`} target="_blank" className={linkClass}>
+                            See it on the map
+                          </Link>
+                        )}
                       </Alert>
                     )}
 
