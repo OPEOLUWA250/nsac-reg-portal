@@ -27,8 +27,11 @@ Tests: `npx vitest run src/lib/venue`.
 - `/venue?from=Q3`: start at a QR point (what the stickers link to). QR points
   aren't drawn on the map: visitors set where they are with "Set where you
   are" on the map (or Pick on map), by dragging the person, or from the list.
-- `/venue?tour=1`: opens "How to use the venue guide" (it never opens by
-  itself; the map's ? button and the button under the title open it too).
+- `/venue?tour=1`: opens "How to use the venue guide". It also opens by
+  itself on a visitor's first visit (once per browser, remembered in
+  localStorage as `nsac-venue-tour-seen`), except on a shared route (`?to=`)
+  or if they start using the page first. The map's ? button and the button
+  under the title open it any time.
 - `/venue?to=W-S4`: a booth as the destination; the map asks where you are.
 - `/venue?from=IN&to=W-S4`: from the main entrance.
 - `/venue?from=Q1&to=E-L2`: both.

@@ -8,8 +8,9 @@ import { buttonClass, cx } from "@/components/ui";
 
 // "How to use the venue guide": a welcome card, then seven steps that each
 // spotlight the real control, with Back, Next and Skip. Built like the Space
-// in Africa data hub's guided tour. Opened from the map's "?" button, the
-// button under the page title, or ?tour=1 in the address; never by itself.
+// in Africa data hub's guided tour. Opens by itself on a first visit (once
+// per browser), and from the map's "?" button, the button under the page
+// title, or ?tour=1 in the address.
 // Every element it points at carries a data-tour attribute.
 
 type Side = "right" | "left" | "bottom" | "top";

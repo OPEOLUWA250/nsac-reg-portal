@@ -32,6 +32,23 @@ const subscribeDark = (cb: () => void) => {
 // Height of the booth card over the map, plus its margin.
 const PEEK_INSET = 142;
 
+// "How to use the venue guide" opens by itself on a visitor's first visit, once per browser.
+const TOUR_SEEN = "nsac-venue-tour-seen";
+const tourSeen = () => {
+  try {
+    return !!localStorage.getItem(TOUR_SEEN);
+  } catch {
+    return true; // storage blocked: don't risk showing it on every visit
+  }
+};
+const markTourSeen = () => {
+  try {
+    localStorage.setItem(TOUR_SEEN, "1");
+  } catch {
+    // storage blocked: nothing to remember it in
+  }
+};
+
 export default function VenueWayfinder({
   exhibitors,
   initialFrom,
@@ -109,10 +126,24 @@ export default function VenueWayfinder({
   const opened = useRef<URLSearchParams | null>(null);
   const openedWith = () => (opened.current ??= new URLSearchParams(window.location.search));
 
-  // ?tour=1 in a link opens "How to use the venue guide" once the page has settled.
+  // Someone already using the page (searching, choosing, setting where they
+  // are) isn't interrupted by the first-visit guide.
+  const busy = useRef(false);
+
+  // "How to use the venue guide" opens once the page has settled: on a first
+  // visit, or from a link with ?tour=1. Not on a shared route (?to=W-S4):
+  // that visitor came for the route. (Not for automated browsers either.)
   useEffect(() => {
-    if (openedWith().get("tour") !== "1" || navigator.webdriver) return;
-    const t = setTimeout(() => setTouring(true), 1200);
+    if (navigator.webdriver) return;
+    const q = openedWith();
+    const linked = q.get("tour") === "1";
+    if (!linked && (q.get("to") || tourSeen())) return;
+    const t = setTimeout(() => {
+      if (!linked && busy.current) return;
+      markTourSeen();
+      setPicking(false);
+      setTouring(true);
+    }, 1200);
     return () => clearTimeout(t);
   }, []);
 
@@ -180,6 +211,7 @@ export default function VenueWayfinder({
   const chooseTo = (id: string) => {
     const p = byId.get(id);
     if (!p) return;
+    busy.current = true;
     if (toId && toId !== id && toId !== tourExample.current) setLastTo(toId);
     setToId(id);
     // Somewhere to go but no start: ask, rather than guess the entrance.
@@ -197,10 +229,12 @@ export default function VenueWayfinder({
     changed();
   };
   const togglePicking = () => {
+    busy.current = true;
     if (!picking) showMap();
     setPicking((x) => !x);
   };
   const openTour = () => {
+    markTourSeen();
     setPicking(false);
     setTouring(true);
   };
@@ -271,7 +305,10 @@ export default function VenueWayfinder({
             picking={picking}
             onTogglePicking={togglePicking}
             query={query}
-            onQuery={setQuery}
+            onQuery={(q) => {
+              busy.current = true;
+              setQuery(q);
+            }}
             filter={filter}
             onFilter={setFilter}
             to={to}
