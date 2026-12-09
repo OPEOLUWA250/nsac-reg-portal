@@ -6,8 +6,6 @@
 // Safe to import from the browser. Text is built by hand rather than with
 // Intl, so the server and the browser always print exactly the same thing.
 
-/** IANA name of GMT+1, for Intl where it's still used. */
-export const DEADLINE_TIME_ZONE = "Africa/Lagos";
 export const DEADLINE_ZONE_LABEL = "GMT+1";
 
 const OFFSET = "+01:00";
@@ -16,10 +14,6 @@ const OFFSET_MS = 60 * 60_000;
 const MONTHS = {
   en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
   fr: ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."],
-};
-const MONTHS_LONG = {
-  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
-  fr: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
 };
 
 type Lang = "en" | "fr";
@@ -62,12 +56,6 @@ export function formatDeadline(iso: string, lang: Lang = "en"): string {
   if (!d) return "";
   const day = `${d.getUTCDate()} ${MONTHS[lang][d.getUTCMonth()]} ${d.getUTCFullYear()}`;
   return `${day}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} ${DEADLINE_ZONE_LABEL}`;
-}
-
-/** "30 November 2026" / "30 novembre 2026": the day in GMT+1. */
-export function formatDeadlineDay(iso: string, lang: Lang = "en"): string {
-  const d = wallClock(iso);
-  return d ? `${d.getUTCDate()} ${MONTHS_LONG[lang][d.getUTCMonth()]} ${d.getUTCFullYear()}` : "";
 }
 
 /**

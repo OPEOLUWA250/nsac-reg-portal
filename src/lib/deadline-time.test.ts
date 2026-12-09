@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   endOfDeadlineDay,
   formatDeadline,
-  formatDeadlineDay,
   fromDeadlineInput,
   toDeadlineDay,
   toDeadlineInput,
@@ -43,8 +42,6 @@ describe("deadlines are read and written in GMT+1", () => {
     expect(formatDeadline(EARLY_BIRD_END)).toBe("30 Nov 2026, 23:59 GMT+1");
     expect(formatDeadline(EARLY_BIRD_END, "fr")).toBe("30 nov. 2026, 23:59 GMT+1");
     expect(formatDeadline("2027-03-01T08:05:00.000Z")).toBe("1 Mar 2027, 09:05 GMT+1");
-    expect(formatDeadlineDay(EARLY_BIRD_END)).toBe("30 November 2026");
-    expect(formatDeadlineDay(EARLY_BIRD_END, "fr")).toBe("30 novembre 2026");
     expect(formatDeadline("not a date")).toBe("");
   });
 });

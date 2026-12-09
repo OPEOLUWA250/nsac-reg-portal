@@ -418,7 +418,7 @@ export default function TicketManager() {
                         errors={fieldErrors}
                         saveError={saveError}
                         saving={saving}
-                                    onSubmit={handleSubmit}
+                        onSubmit={handleSubmit}
                         onCancel={cancelEdit}
                       />
                     </div>
