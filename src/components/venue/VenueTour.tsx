@@ -297,7 +297,8 @@ export default function VenueTour({
           onKeyDown={trap}
           className={cx(cardBase, "left-1/2 top-1/2 w-[min(460px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 px-6 pb-6 pt-7 text-center sm:px-7")}
         >
-          <span className="on-dark inline-block rounded-md bg-blue px-5 py-3">
+          {/* The brand navy in both themes (the dark theme lightens --color-blue, which washes out the white logo). */}
+          <span className="on-dark inline-block rounded-md bg-[#03416a] px-5 py-3 ring-1 ring-white/10">
             <BrandLogo />
           </span>
           <h2 id="tour-title" className="mt-4 font-display text-xl font-bold text-blue">
