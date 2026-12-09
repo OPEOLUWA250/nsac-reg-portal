@@ -216,6 +216,7 @@ export default function VenueWayfinder({
             picking={picking}
             fitKey={fitKey}
             walkKey={walkKey}
+            onWalk={() => setWalkKey((k) => k + 1)}
             dark={dark}
             onToggleTheme={() => setTheme(dark ? "light" : "dark")}
             onActiveStep={setActiveStep}

@@ -80,6 +80,8 @@ interface Props {
   fitKey: number;
   /** Changes when the walk preview should play. */
   walkKey: number;
+  /** Plays (or replays) the walk preview: the map's own button. */
+  onWalk: () => void;
   dark: boolean;
   onToggleTheme: () => void;
   onActiveStep: (i: number | null) => void;
@@ -235,15 +237,16 @@ export default function VenueMap(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- set up once
   }, []);
 
-  // Walk preview: a person walks the route, facing the way they go, and the
-  // step they're on lights up. With reduced motion they jump turn to turn.
+  // The person: standing at the start whenever there's a route, so it's seen
+  // straight away. The walk preview walks them along it, facing the way they
+  // go, and the step they're on lights up. Reduced motion: turn to turn.
   useEffect(() => {
     const walker = walkerRef.current;
     const figure = figureRef.current;
     cancelAnimationFrame(walkAnim.current);
     if (!walker || !figure) return;
     walker.setAttribute("opacity", "0");
-    if (!walkKey || !pts) return;
+    if (!pts) return;
     const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const total = cum[cum.length - 1];
@@ -267,6 +270,7 @@ export default function VenueMap(props: Props) {
 
     place(0);
     walker.setAttribute("opacity", "1");
+    if (!walkKey) return;
     fitPoints(pts);
     const t0 = performance.now();
     let active = -1;
@@ -394,7 +398,7 @@ export default function VenueMap(props: Props) {
           )}
           <circle cx={fromPt[0]} cy={fromPt[1]} r={1.1} fill="var(--map-you)" className="venue-pulse" />
           <circle cx={fromPt[0]} cy={fromPt[1]} r={1.05} fill="var(--map-you)" stroke="var(--map-casing)" strokeWidth={0.38} />
-          {/* The walk preview's person: placed and turned by the effect above. */}
+          {/* The person: placed, turned and walked by the effect above. */}
           <g ref={walkerRef} opacity={0} aria-hidden="true" pointerEvents="none">
             <circle r={2.6} fill="var(--map-you)" stroke="var(--map-casing)" strokeWidth={0.42} />
             <g ref={figureRef}>
@@ -414,6 +418,7 @@ export default function VenueMap(props: Props) {
           <MapButton label="Zoom out" onClick={() => zoomCentre(1.4)} icon={faMinus} />
           <MapButton label="Show the whole venue" onClick={() => animateTo(FULL)} icon={faExpand} />
           <MapButton label={dark ? "Switch to light mode" : "Switch to dark mode"} onClick={onToggleTheme} icon={dark ? faSun : faMoon} />
+          {pts && <MapButton label={walkKey ? "Replay the walk" : "Preview the walk"} onClick={props.onWalk} icon={faPersonWalking} highlight />}
         </div>
       </div>
 
@@ -422,14 +427,20 @@ export default function VenueMap(props: Props) {
   );
 }
 
-function MapButton({ label, onClick, icon }: { label: string; onClick: () => void; icon: IconDefinition }) {
+function MapButton({ label, onClick, icon, highlight }: { label: string; onClick: () => void; icon: IconDefinition; highlight?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-line-strong bg-surface text-ink transition-colors duration-150 hover:bg-subtle active:bg-line"
+      className={cx(
+        "inline-flex h-11 w-11 items-center justify-center rounded-md border transition-colors duration-150",
+        // The walk button stands out in gold, with black on it like the site's other gold buttons.
+        highlight
+          ? "border-gold bg-gold text-black hover:brightness-95 active:brightness-90"
+          : "border-line-strong bg-surface text-ink hover:bg-subtle active:bg-line"
+      )}
     >
       <FaIcon icon={icon} className="h-4 w-4" />
     </button>
