@@ -7,6 +7,7 @@ import {
   faExpand,
   faIdBadge,
   faKitMedical,
+  faLocationCrosshairs,
   faMinus,
   faMoon,
   faMugHot,
@@ -16,6 +17,7 @@ import {
   faRestroom,
   faRightFromBracket,
   faSun,
+  faXmark,
   type IconDefinition,
 } from "@fortawesome/free-solid-svg-icons";
 import FaIcon, { FaGlyph } from "@/components/FaIcon";
@@ -82,6 +84,8 @@ interface Props {
   walkKey: number;
   /** Plays (or replays) the walk preview: the map's own button. */
   onWalk: () => void;
+  /** Starts (or cancels) choosing where you are by tapping the map. */
+  onTogglePicking: () => void;
   dark: boolean;
   onToggleTheme: () => void;
   onActiveStep: (i: number | null) => void;
@@ -96,6 +100,8 @@ export default function VenueMap(props: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
   const walkerRef = useRef<SVGGElement>(null);
   const figureRef = useRef<SVGGElement>(null);
+  /** Follows the finger while someone drags their position. */
+  const ghostRef = useRef<SVGGElement>(null);
   const view = useRef<View>({ ...FULL });
   const anim = useRef(0);
   const walkAnim = useRef(0);
@@ -295,15 +301,27 @@ export default function VenueMap(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- replays on walkKey; a new route resets it
   }, [walkKey, pts]);
 
-  // ---------- pointer: drag to pan, pinch to zoom, tap to choose ----------
+  // ---------- pointer: drag to pan, pinch to zoom, tap to choose, drag "you" to move ----------
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef({ moved: 0, pinch: 0, target: null as Element | null });
+  /** `me`: the drag started on your position, so it moves you instead of panning. */
+  const gesture = useRef({ moved: 0, pinch: 0, target: null as Element | null, me: false });
+
+  /** Ends a drag of your position: the ghost goes, and the person comes back if it was hidden. */
+  function endMoveMe() {
+    gesture.current.me = false;
+    ghostRef.current?.setAttribute("opacity", "0");
+    if (latest.current.pts) walkerRef.current?.setAttribute("opacity", "1");
+  }
 
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.current.size === 1) gesture.current = { moved: 0, pinch: 0, target: e.target as Element };
+    if (pointers.current.size === 1) {
+      const target = e.target as Element;
+      gesture.current = { moved: 0, pinch: 0, target, me: !!target.closest("[data-you]") };
+    }
     if (pointers.current.size === 2) {
+      if (gesture.current.me) endMoveMe(); // a second finger: it's a pinch after all
       const [a, b] = [...pointers.current.values()];
       gesture.current.pinch = Math.hypot(a.x - b.x, a.y - b.y);
       gesture.current.moved = 99; // a pinch is never a tap
@@ -319,6 +337,16 @@ export default function VenueMap(props: Props) {
     if (pointers.current.size === 1) {
       const dx = cur.x - prev.x, dy = cur.y - prev.y;
       gesture.current.moved += Math.abs(dx) + Math.abs(dy);
+      if (gesture.current.me) {
+        // Dragging your position: the person follows the finger; the map stays put.
+        if (gesture.current.moved > 5) {
+          const [x, y] = toWorld(cur.x, cur.y);
+          ghostRef.current?.setAttribute("transform", `translate(${x} ${y})`);
+          ghostRef.current?.setAttribute("opacity", "1");
+          walkerRef.current?.setAttribute("opacity", "0");
+        }
+        return;
+      }
       if (gesture.current.moved > 5) setDragging(true);
       const r = svgRef.current!.getBoundingClientRect();
       const s = Math.max(view.current.w / r.width, view.current.h / r.height);
@@ -336,6 +364,12 @@ export default function VenueMap(props: Props) {
     if (!pointers.current.has(e.pointerId)) return;
     pointers.current.delete(e.pointerId);
     setDragging(false);
+    if (gesture.current.me && pointers.current.size === 0) {
+      const moved = gesture.current.moved > 5;
+      endMoveMe();
+      // Dropped somewhere: start from there (the page snaps it to the nearest walkable spot).
+      if (moved) return latest.current.onPick(toWorld(e.clientX, e.clientY));
+    }
     if (pointers.current.size === 0 && gesture.current.moved <= 5) tap(e.clientX, e.clientY, gesture.current.target);
     if (pointers.current.size < 2) gesture.current.pinch = 0;
   };
@@ -343,12 +377,15 @@ export default function VenueMap(props: Props) {
   const onPointerCancel = (e: ReactPointerEvent<SVGSVGElement>) => {
     pointers.current.delete(e.pointerId);
     setDragging(false);
+    if (gesture.current.me) endMoveMe();
   };
 
   function tap(clientX: number, clientY: number, target: Element | null) {
     const { picking, onPick, onTapPlace } = latest.current;
     if (picking) return onPick(toWorld(clientX, clientY));
-    const id = target?.closest("[data-id]")?.getAttribute("data-id");
+    // A tap on your position's grab area means whatever is drawn under it.
+    const hit = target?.closest("[data-you]") ? document.elementsFromPoint(clientX, clientY).find((el) => el.closest("[data-id]")) : target;
+    const id = hit?.closest("[data-id]")?.getAttribute("data-id");
     if (id) onTapPlace(id);
   }
 
@@ -400,10 +437,14 @@ export default function VenueMap(props: Props) {
           <circle cx={fromPt[0]} cy={fromPt[1]} r={1.05} fill="var(--map-you)" stroke="var(--map-casing)" strokeWidth={0.38} />
           {/* The person: placed, turned and walked by the effect above. */}
           <g ref={walkerRef} opacity={0} aria-hidden="true" pointerEvents="none">
-            <circle r={2.6} fill="var(--map-you)" stroke="var(--map-casing)" strokeWidth={0.42} />
-            <g ref={figureRef}>
-              <FaGlyph icon={faPersonWalking} cx={0} cy={0} size={3.2} fill="var(--map-casing)" />
-            </g>
+            <PersonBadge figureRef={figureRef} />
+          </g>
+          {/* Grab your position here and drop it where you are (a big target for fingers). */}
+          <circle data-you cx={fromPt[0]} cy={fromPt[1]} r={3.6} fill="transparent" className="cursor-move">
+            <title>Your position: drag it to where you are</title>
+          </circle>
+          <g ref={ghostRef} opacity={0} aria-hidden="true" pointerEvents="none">
+            <PersonBadge />
           </g>
         </svg>
 
@@ -418,12 +459,30 @@ export default function VenueMap(props: Props) {
           <MapButton label="Zoom out" onClick={() => zoomCentre(1.4)} icon={faMinus} />
           <MapButton label="Show the whole venue" onClick={() => animateTo(FULL)} icon={faExpand} />
           <MapButton label={dark ? "Switch to light mode" : "Switch to dark mode"} onClick={onToggleTheme} icon={dark ? faSun : faMoon} />
+          <MapButton
+            label={picking ? "Cancel setting where you are" : "Set where you are"}
+            onClick={props.onTogglePicking}
+            icon={picking ? faXmark : faLocationCrosshairs}
+            highlight={picking}
+          />
           {pts && <MapButton label={walkKey ? "Replay the walk" : "Preview the walk"} onClick={props.onWalk} icon={faPersonWalking} highlight />}
         </div>
       </div>
 
       <Legend />
     </div>
+  );
+}
+
+/** You, on the map: a person in a badge. `figureRef` lets the walk turn and bob the figure. */
+function PersonBadge({ figureRef }: { figureRef?: React.Ref<SVGGElement> }) {
+  return (
+    <>
+      <circle r={2.6} fill="var(--map-you)" stroke="var(--map-casing)" strokeWidth={0.42} />
+      <g ref={figureRef}>
+        <FaGlyph icon={faPersonWalking} cx={0} cy={0} size={3.2} fill="var(--map-casing)" />
+      </g>
+    </>
   );
 }
 

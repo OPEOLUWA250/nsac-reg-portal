@@ -26,7 +26,7 @@ const subscribeDark = (cb: () => void) => {
   return () => mq.removeEventListener("change", cb);
 };
 // Height of the booth card over the map, plus its margin.
-const PEEK_INSET = 104;
+const PEEK_INSET = 142;
 
 export default function VenueWayfinder({
   exhibitors,
@@ -165,6 +165,9 @@ export default function VenueWayfinder({
   const fromLabel =
     fromId === PIN ? "Spot you picked on the map" : from.kind === "booth" && fromPlace ? `${from.code} · ${boothState(fromPlace)}` : from.name;
 
+  // The same, short enough for the booth card on a phone.
+  const cardFrom = fromId === PIN ? "your spot" : from.kind === "qr" && fromPlace ? fromPlace.name.replace(/^QR point, /, "") : fromLabel;
+
   return (
     // Nothing may widen the page sideways on a phone (the map pans inside its own box).
     <main id="main" className="venue min-w-0 flex-1 overflow-x-clip bg-canvas text-ink" data-theme={theme ?? undefined}>
@@ -205,7 +208,9 @@ export default function VenueWayfinder({
           />
         </aside>
         <section ref={mapRef} aria-label="Venue map" className="relative order-1 h-[58svh] min-h-[21rem] min-w-0 overflow-hidden scroll-mt-16 md:order-none md:h-auto md:min-h-0">
-          {peek && <BoothPeek key={peek.id} place={peek} onClose={() => setPeekHidden(peek.id)} />}
+          {peek && (
+            <BoothPeek key={peek.id} place={peek} from={cardFrom} onSetStart={() => setPicking(true)} onClose={() => setPeekHidden(peek.id)} />
+          )}
           {changedAt && <UpdatedNotice key={changedAt} />}
           <VenueMap
             places={places}
@@ -217,6 +222,7 @@ export default function VenueWayfinder({
             fitKey={fitKey}
             walkKey={walkKey}
             onWalk={() => setWalkKey((k) => k + 1)}
+            onTogglePicking={() => setPicking((x) => !x)}
             dark={dark}
             onToggleTheme={() => setTheme(dark ? "light" : "dark")}
             onActiveStep={setActiveStep}

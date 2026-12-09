@@ -1,6 +1,6 @@
 "use client";
 
-import { faArrowUpRightFromSquare, faChevronDown, faXmark } from "@fortawesome/free-solid-svg-icons";
+import { faArrowUpRightFromSquare, faChevronDown, faLocationCrosshairs, faXmark } from "@fortawesome/free-solid-svg-icons";
 import FaIcon from "@/components/FaIcon";
 import { Card, buttonClass, cx } from "@/components/ui";
 import { BOOTH_FILL } from "@/components/venue/VenueMap";
@@ -65,9 +65,21 @@ export default function ExhibitorCard({ place: x }: { place: Place }) {
 /**
  * The card over the map for the booth you're going to, at every screen size:
  * the company and a way to its full card for a sold booth, otherwise the
- * booth's size, room and whether it's reserved or free.
+ * booth's size, room and whether it's reserved or free. Below that, where the
+ * route starts, with a way to change it: people often tap the booth first.
  */
-export function BoothPeek({ place: x, onClose }: { place: Place; onClose: () => void }) {
+export function BoothPeek({
+  place: x,
+  from,
+  onSetStart,
+  onClose,
+}: {
+  place: Place;
+  /** Where the route starts, e.g. "Main entrance door". */
+  from: string;
+  onSetStart: () => void;
+  onClose: () => void;
+}) {
   const more = !!(x.assigned && (x.description || x.website));
   const where = `${BOOTH_SIZE_LABEL[x.size!]} booth · ${ROOM_NAME[x.room!]}`;
   const line = x.assigned ? (x.sector ?? where) : `${where} · ${x.status === "reserved" ? "Reserved" : "Not yet assigned"}`;
@@ -108,6 +120,19 @@ export function BoothPeek({ place: x, onClose }: { place: Place; onClose: () => 
             <FaIcon icon={faChevronDown} className="h-3 w-3" />
           </button>
         )}
+      </div>
+      <div className="flex min-h-9 items-center gap-3 border-t border-line pt-1 text-sm">
+        <span className="min-w-0 truncate text-ink-3">
+          From <span className="font-semibold text-ink">{from}</span>
+        </span>
+        <button
+          type="button"
+          onClick={onSetStart}
+          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 font-semibold text-blue underline underline-offset-2"
+        >
+          <FaIcon icon={faLocationCrosshairs} className="h-3.5 w-3.5" />
+          Change<span className="sr-only"> where you are starting from</span>
+        </button>
       </div>
     </div>
   );
