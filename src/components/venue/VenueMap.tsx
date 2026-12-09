@@ -10,6 +10,7 @@ import {
   faMinus,
   faMoon,
   faMugHot,
+  faPersonWalking,
   faPersonPraying,
   faPlus,
   faRestroom,
@@ -60,7 +61,10 @@ const RESERVED_PATTERN = "venue-reserved";
 type View = { x: number; y: number; w: number; h: number };
 const FULL: View = { x: -2, y: -1, w: MAP_W + 4, h: MAP_H + 2 };
 const viewBox = (v: View) => `${v.x} ${v.y} ${v.w} ${v.h}`;
-const WALK_SPEED = 16; // map units per second in the preview
+const WALK_SPEED = 16; // map units per second in the preview (about 4× walking pace)
+const MAX_WALK_SECONDS = 12; // long routes walk faster, so no preview runs longer
+const STRIDE = 1.6; // map units per step of the walking person's bob
+const STILL_STEP_MS = 1200; // reduced motion: the person jumps turn to turn this often
 const CONTROLS_WIDTH = 60; // px: the map buttons (44) and their margin
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -88,7 +92,8 @@ interface Props {
 export default function VenueMap(props: Props) {
   const { places, fromPt, to, pts, steps, picking, fitKey, walkKey, dark, onToggleTheme } = props;
   const svgRef = useRef<SVGSVGElement>(null);
-  const walkerRef = useRef<SVGCircleElement>(null);
+  const walkerRef = useRef<SVGGElement>(null);
+  const figureRef = useRef<SVGGElement>(null);
   const view = useRef<View>({ ...FULL });
   const anim = useRef(0);
   const walkAnim = useRef(0);
@@ -230,28 +235,46 @@ export default function VenueMap(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- set up once
   }, []);
 
-  // Walk preview: a dot follows the route; the step it's on lights up.
+  // Walk preview: a person walks the route, facing the way they go, and the
+  // step they're on lights up. With reduced motion they jump turn to turn.
   useEffect(() => {
     const walker = walkerRef.current;
+    const figure = figureRef.current;
     cancelAnimationFrame(walkAnim.current);
-    if (!walker) return;
+    if (!walker || !figure) return;
     walker.setAttribute("opacity", "0");
     if (!walkKey || !pts) return;
     const cum = [0];
     for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const total = cum[cum.length - 1];
-    const t0 = performance.now();
-    let active = -1;
-    walker.setAttribute("opacity", "1");
-    fitPoints(pts);
-    const frame = (now: number) => {
-      const s = Math.min(total, ((now - t0) / 1000) * WALK_SPEED);
+    const speed = Math.max(WALK_SPEED, total / MAX_WALK_SECONDS);
+    const still = reducedMotion();
+    const stops = [...steps.map((st) => Math.min(total, st.at)), total];
+    let facing = 1;
+
+    // Puts the person `s` map units along the route.
+    const place = (s: number) => {
       let i = 1;
       while (i < cum.length - 1 && cum[i] < s) i++;
       const seg = cum[i] - cum[i - 1] || 1;
       const t = (s - cum[i - 1]) / seg;
-      walker.setAttribute("cx", String(pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t));
-      walker.setAttribute("cy", String(pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t));
+      const dx = pts[i][0] - pts[i - 1][0];
+      if (Math.abs(dx) > 0.05) facing = dx < 0 ? -1 : 1;
+      walker.setAttribute("transform", `translate(${pts[i - 1][0] + dx * t} ${pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t})`);
+      const bob = still || s >= total ? 0 : -Math.abs(Math.sin((s / STRIDE) * Math.PI)) * 0.35;
+      figure.setAttribute("transform", `translate(0 ${bob}) scale(${facing} 1)`);
+    };
+
+    place(0);
+    walker.setAttribute("opacity", "1");
+    fitPoints(pts);
+    const t0 = performance.now();
+    let active = -1;
+    const frame = (now: number) => {
+      // A frame's timestamp can be a little before t0: never count backwards.
+      const elapsed = Math.max(0, now - t0);
+      const s = still ? stops[Math.min(stops.length - 1, Math.floor(elapsed / STILL_STEP_MS))] : Math.min(total, (elapsed / 1000) * speed);
+      place(s);
       let a = 0;
       steps.forEach((st, k) => {
         if (s >= st.at - 0.01) a = k;
@@ -371,7 +394,13 @@ export default function VenueMap(props: Props) {
           )}
           <circle cx={fromPt[0]} cy={fromPt[1]} r={1.1} fill="var(--map-you)" className="venue-pulse" />
           <circle cx={fromPt[0]} cy={fromPt[1]} r={1.05} fill="var(--map-you)" stroke="var(--map-casing)" strokeWidth={0.38} />
-          <circle ref={walkerRef} cx={fromPt[0]} cy={fromPt[1]} r={0.8} fill="var(--map-route)" stroke="var(--map-casing)" strokeWidth={0.28} opacity={0} />
+          {/* The walk preview's person: placed and turned by the effect above. */}
+          <g ref={walkerRef} opacity={0} aria-hidden="true" pointerEvents="none">
+            <circle r={2.6} fill="var(--map-you)" stroke="var(--map-casing)" strokeWidth={0.42} />
+            <g ref={figureRef}>
+              <FaGlyph icon={faPersonWalking} cx={0} cy={0} size={3.2} fill="var(--map-casing)" />
+            </g>
+          </g>
         </svg>
 
         {picking && (

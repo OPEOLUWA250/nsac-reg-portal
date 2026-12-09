@@ -194,6 +194,7 @@ export default function VenueWayfinder({
             // Swapping makes the destination the start; a QR point, the entrance or a picked spot can't be a destination.
             canSwap={!!to && fromId !== PIN && from.kind !== "qr" && from.kind !== "entrance"}
             onWalk={() => setWalkKey((k) => k + 1)}
+            walked={walkKey > 0}
             onSwap={() => {
               if (!to) return;
               setFromId(to.id);

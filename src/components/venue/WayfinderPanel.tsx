@@ -69,6 +69,8 @@ interface Props {
   activeStep: number | null;
   canSwap: boolean;
   onWalk: () => void;
+  /** The walk preview has played for this route: the button offers a replay. */
+  walked: boolean;
   onSwap: () => void;
   onShowRoute: () => void;
 }
@@ -344,7 +346,7 @@ function RouteCard(p: Props) {
             <div className="grid grid-cols-2 gap-2 pt-1 sm:flex sm:flex-wrap">
               <button type="button" onClick={p.onWalk} className={buttonClass("secondary", "sm", "col-span-2")}>
                 <FaIcon icon={faPersonWalking} />
-                Preview the walk
+                {p.walked ? "Replay the walk" : "Preview the walk"}
               </button>
               <button type="button" onClick={p.onSwap} disabled={!p.canSwap} className={buttonClass("outline", "sm")}>
                 <FaIcon icon={faRightLeft} />
