@@ -5,12 +5,13 @@ import { describeError } from "@/lib/describe-error";
 import { sendCategoryChangeNotice } from "@/lib/attendee-service";
 import { ATTENDEE_ROLES, isAttendeeRole, type Attendee } from "@/lib/types";
 import { logActivity } from "@/lib/server/activity-log";
+import { dashboardAttendee } from "@/lib/server/dashboard-attendee";
 import { roleLabel } from "@/lib/role-style";
 
 export const runtime = "nodejs";
 
 // Every admin can see the list (and download it from the dashboard).
-export const GET = adminRoute(async (req: NextRequest) => {
+export const GET = adminRoute(async (_req: NextRequest, _context, session) => {
   const supabase = supabaseAdmin();
   const { data: attendees, error } = await supabase
     .from("attendees")
@@ -22,7 +23,10 @@ export const GET = adminRoute(async (req: NextRequest) => {
     return NextResponse.json({ error: "database error" }, { status: 500 });
   }
 
-  return NextResponse.json({ attendees });
+  return NextResponse.json(
+    { attendees: (attendees as Attendee[]).map((a) => dashboardAttendee(a, session.role)) },
+    { headers: { "Cache-Control": "private, no-store" } }
+  );
 });
 
 // PATCH /api/admin/attendees  { id, role, notify }
@@ -59,7 +63,7 @@ export const PATCH = adminRoute(async (req: NextRequest, _context, session) => {
       if (readError) throw readError;
       if (!current) return NextResponse.json({ error: "This registration no longer exists." }, { status: 404 });
       if (current.role === "vip" && role !== "vip" && !isSuper) return superOnly;
-      return NextResponse.json({ attendee: current, changed: false, emailed: false });
+      return NextResponse.json({ attendee: dashboardAttendee(current, session.role), changed: false, emailed: false });
     }
 
     const attendee = updated as Attendee;
@@ -75,7 +79,7 @@ export const PATCH = adminRoute(async (req: NextRequest, _context, session) => {
       },
       req
     );
-    return NextResponse.json({ attendee, changed: true, emailed });
+    return NextResponse.json({ attendee: dashboardAttendee(attendee, session.role), changed: true, emailed });
   } catch (err) {
     console.error(`Change category failed for ${id}: ${describeError(err)}`);
     return NextResponse.json({ error: "Couldn't change the category. Try again." }, { status: 500 });

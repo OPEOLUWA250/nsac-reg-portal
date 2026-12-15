@@ -1,6 +1,6 @@
 // Accent colour and display name per attendee role, reused across the
 // attendee card, the admin table and the printed badge. Roles are free-text
-// in older rows (see jotform-mapping.ts), so anything unrecognised falls
+// in older rows, so anything unrecognised falls
 // back to the brand blue and a capitalised name.
 const ROLE_ACCENTS: Record<string, string> = {
   speaker: "#F09F07",

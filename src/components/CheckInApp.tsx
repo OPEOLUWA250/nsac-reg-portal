@@ -10,6 +10,7 @@ import { Alert, Button, Card, Eyebrow, RolePill, Spinner } from "@/components/ui
 import { IconAlert, IconPin } from "@/components/icons";
 import type { ScannerAttendee } from "@/lib/scanner-attendee";
 import { roleLabel } from "@/lib/role-style";
+import { hasValidTicket, isPaymentReversed } from "@/lib/types";
 
 type Status = "scanning" | "loading" | "found" | "error";
 
@@ -208,9 +209,9 @@ export default function CheckInApp() {
               {attendee.share_details === true ? "This attendee allows their contact details to be shared through their QR code." : "This attendee chose not to make their personal information public."}
             </p>
 
-            {attendee.payment_status === "pending" && (
-              <Alert tone="error" title="Payment not completed">
-                Send them to the help desk before printing a badge.
+            {!hasValidTicket(attendee) && (
+              <Alert tone="error" title={isPaymentReversed(attendee) ? "This ticket is no longer valid" : "Payment not completed"}>
+                {isPaymentReversed(attendee) ? "The payment was returned or is disputed. Send them to the help desk." : "Send them to the help desk before printing a badge."}
               </Alert>
             )}
 
@@ -230,11 +231,11 @@ export default function CheckInApp() {
 
             <div className="flex flex-col gap-2.5">
               {!alreadyCheckedIn && !done ? (
-                <Button variant="primary" size="lg" onClick={handleConfirmAndPrint} loading={checkingIn} disabled={attendee.payment_status === "pending"}>
+                <Button variant="primary" size="lg" onClick={handleConfirmAndPrint} loading={checkingIn} disabled={!hasValidTicket(attendee)}>
                   {checkingIn ? "Checking in" : "Confirm check-in and print badge"}
                 </Button>
               ) : (
-                <Button variant="primary" size="lg" onClick={handlePrintBadge} disabled={attendee.payment_status === "pending"}>
+                <Button variant="primary" size="lg" onClick={handlePrintBadge} disabled={!hasValidTicket(attendee)}>
                   Print badge
                 </Button>
               )}

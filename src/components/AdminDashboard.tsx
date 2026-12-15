@@ -29,7 +29,7 @@ import { IconDownload, IconRefresh, IconSearch } from "@/components/icons";
 import { buildAttendeeCsv, money, relativeTime } from "@/lib/admin-format";
 import { EVENT_INFO } from "@/lib/event-info";
 import { roleLabel } from "@/lib/role-style";
-import { ATTENDEE_ROLES, hasValidTicket, type Attendee } from "@/lib/types";
+import { ATTENDEE_ROLES, hasValidTicket, isPaymentReversed, type Attendee } from "@/lib/types";
 import type { Ticket } from "@/lib/tickets";
 import PaymentReminderDialog, { type ReminderResult } from "@/components/admin/PaymentReminderDialog";
 import { usePopup } from "@/components/Popup";
@@ -43,11 +43,18 @@ type Sort = "newest" | "oldest" | "number" | "name";
 
 interface Filters {
   search: string;
-  payment: "all" | "paid" | "walk_in" | "pending";
+  payment: "all" | "paid" | "walk_in" | "pending" | "reversed"; // reversed: refunded or disputed
   ticket: string; // "all" | ticket id
   role: string; // "all" | role
   checkin: "all" | "in" | "out";
   letter: boolean; // only people needing an invitation letter
+}
+
+function matchesPayment(a: Attendee, wanted: Filters["payment"]): boolean {
+  if (wanted === "all") return true;
+  if (wanted === "walk_in") return a.source === "walk_in";
+  if (wanted === "reversed") return isPaymentReversed(a);
+  return a.payment_status === wanted;
 }
 
 const NO_FILTERS: Filters = { search: "", payment: "all", ticket: "all", role: "all", checkin: "all", letter: false };
@@ -160,6 +167,7 @@ export default function AdminDashboard() {
       currency: paid[0]?.currency ?? "eur",
       pending: list.filter((a) => a.payment_status === "pending").length,
       walkIns: list.filter((a) => a.source === "walk_in").length,
+      reversed: list.filter(isPaymentReversed).length,
       perTicket: list.reduce<Record<string, number>>((acc, a) => {
         if (a.ticket_type) acc[a.ticket_type] = (acc[a.ticket_type] ?? 0) + 1;
         return acc;
@@ -184,7 +192,7 @@ export default function AdminDashboard() {
   const filtered = useMemo(() => {
     const q = filters.search.trim().toLowerCase();
     const list = (attendees ?? []).filter((a) => {
-      if (filters.payment === "walk_in" ? a.source !== "walk_in" : filters.payment !== "all" && a.payment_status !== filters.payment) return false;
+      if (!matchesPayment(a, filters.payment)) return false;
       if (filters.ticket !== "all" && a.ticket_type !== filters.ticket) return false;
       if (filters.role !== "all" && a.role !== filters.role) return false;
       if (filters.checkin === "in" && !a.checked_in) return false;
@@ -524,7 +532,7 @@ export default function AdminDashboard() {
                 <FilterSelect label="Sort" value={sort} onChange={(v) => setSort(v as Sort)} active={false} options={[["newest", "Newest first"], ["oldest", "Oldest first"], ["number", "By number"], ["name", "Name A to Z"]]} />
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <FilterSelect label="Payment" value={filters.payment} onChange={(v) => setFilter("payment", v as Filters["payment"])} options={[["all", "All payments"], ["paid", `Paid (${stats.paid})`], ["walk_in", `Walk-in (${stats.walkIns})`], ["pending", `Awaiting payment (${stats.pending})`]]} />
+                <FilterSelect label="Payment" value={filters.payment} onChange={(v) => setFilter("payment", v as Filters["payment"])} options={[["all", "All payments"], ["paid", `Paid (${stats.paid})`], ["walk_in", `Walk-in (${stats.walkIns})`], ["pending", `Awaiting payment (${stats.pending})`], ...(stats.reversed || filters.payment === "reversed" ? [["reversed", `Refunded or disputed (${stats.reversed})`] as [string, string]] : [])]} />
                 <FilterSelect label="Ticket" value={filters.ticket} onChange={(v) => setFilter("ticket", v)} options={[["all", "All tickets"], ...ticketIds.map((id) => [id, `${ticketName(id)} (${stats.perTicket[id] ?? 0})`] as [string, string])]} />
                 <FilterSelect label="Role" value={filters.role} onChange={(v) => setFilter("role", v)} options={[["all", "All roles"], ...roles.map((r) => [r, roleLabel(r)] as [string, string])]} />
                 <FilterSelect label="Check-in" value={filters.checkin} onChange={(v) => setFilter("checkin", v as Filters["checkin"])} options={[["all", "Any check-in"], ["in", "Checked in"], ["out", "Not checked in"]]} />
@@ -773,7 +781,7 @@ function LetterTag({ a, onOpen }: { a: Attendee; onOpen?: () => void }) {
   if (!hasValidTicket(a)) {
     return (
       <Chip dot="var(--color-line-strong)" className="text-ink-3">
-        Letter after payment
+        {isPaymentReversed(a) ? "No valid ticket" : "Letter after payment"}
       </Chip>
     );
   }

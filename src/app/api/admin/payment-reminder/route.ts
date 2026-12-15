@@ -7,6 +7,7 @@ import { brandLogoPng } from "@/lib/ticket-image";
 import { listTickets } from "@/lib/ticket-store";
 import { linkBaseUrl } from "@/lib/server/payment-link";
 import { logActivity } from "@/lib/server/activity-log";
+import { dashboardAttendee } from "@/lib/server/dashboard-attendee";
 import { prepareReminder, recordReminder, sendReminder } from "@/lib/server/payment-reminders";
 import { parseReminderInput, REMINDER_LIMITS, type ReminderLanguage } from "@/lib/payment-reminder";
 import type { Attendee } from "@/lib/types";
@@ -28,7 +29,7 @@ export const maxDuration = 300;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Result =
-  | { id: string; status: "sent"; attendee: Attendee | null }
+  | { id: string; status: "sent"; attendee: ReturnType<typeof dashboardAttendee> | null }
   | { id: string; status: "paid" | "closed" | "missing" | "failed"; error: string };
 
 const SKIPPED = {
@@ -106,7 +107,7 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
           },
           req
         );
-        results.push({ id, status: "sent", attendee: updated });
+        results.push({ id, status: "sent", attendee: updated && dashboardAttendee(updated, session.role) });
       } catch (err) {
         console.error(`Payment reminder to ${id} failed: ${describeError(err)}`);
         results.push({ id, status: "failed", error: "The email didn't send." });

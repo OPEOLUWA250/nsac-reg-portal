@@ -4,7 +4,7 @@ import { IconAlert, IconCalendar, IconCheck } from "@/components/icons";
 import ClearRegistrationDraft from "@/components/ClearRegistrationDraft";
 import { COPY } from "@/lib/registration-copy";
 import { retrieveCheckoutSession, fulfillCheckoutSession } from "@/lib/payments";
-import type { Attendee } from "@/lib/types";
+import { hasValidTicket, type Attendee } from "@/lib/types";
 import { googleCalendarUrl, outlookCalendarUrl } from "@/lib/calendar";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +35,7 @@ export default async function RegisterSuccessPage(props: PageProps<"/register/su
   const lang = attendee?.language === "fr" ? "fr" : session?.locale === "fr" ? "fr" : "en";
   const t = COPY[lang].success;
   const help = COPY[lang].helpEmail;
-  const paid = Boolean(attendee && attendee.payment_status !== "pending");
+  const paid = Boolean(attendee && hasValidTicket(attendee));
   const ticketUrl = `/api/ticket?session_id=${encodeURIComponent(sessionId)}`;
   const firstName = attendee?.first_name ?? attendee?.full_name.split(" ")[0] ?? "";
 
@@ -99,7 +99,7 @@ export default async function RegisterSuccessPage(props: PageProps<"/register/su
               </ButtonLink>
             </Card>
           </>
-        ) : session && attendee ? (
+        ) : attendee?.payment_status === "pending" ? (
           <Card className="space-y-4 p-6 text-center sm:p-8" role="status">
             <Spinner className="mx-auto h-8 w-8 text-ink-3" />
             <h1 className="font-display text-2xl font-extrabold text-blue">{t.processingTitle}</h1>

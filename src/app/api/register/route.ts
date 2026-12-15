@@ -28,7 +28,7 @@ function baseUrl(req: NextRequest): string {
   return publicBaseUrl() ?? toHttps(req.nextUrl.origin);
 }
 
-// Public registration endpoint used by the form on / (replaces the Jotform form).
+// Public registration endpoint used by the form on /.
 //
 // Responses:
 //   200 { status: "payment_required", checkoutUrl, passportUploadUrl? }
@@ -36,6 +36,7 @@ function baseUrl(req: NextRequest): string {
 //   200 { status: "already_registered" }   (QR re-emailed to the address on file)
 //   400 { error: "validation", fields }     (field -> error code, incl. promo codes)
 //   403 { error: "spam_check_failed" }
+//   429 { error: "rate_limited" }
 //   409 { error: "registration_closed" }
 //   502 { error: "payment_unavailable" }    (Stripe couldn't be reached)
 export async function POST(req: NextRequest) {
@@ -62,12 +63,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ status: "already_registered" });
   }
 
-  const ip =
-    req.headers.get("cf-connecting-ip") ??
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    null;
+  const ip = clientIp(req);
   if (!(await verifyTurnstile(body.turnstileToken, ip))) {
     return NextResponse.json({ error: "spam_check_failed" }, { status: 403 });
+  }
+  // Generous, so a whole office can register from one connection.
+  if (!(await withinLimit("register", ip, 60, 10 * 60))) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
 
   // Prices come from the database (set in /admin), never from the browser.
@@ -92,6 +94,11 @@ export async function POST(req: NextRequest) {
   // Promo code (e.g. a sponsor's complimentary pass), checked with Stripe.
   let promo: PromoCode | null = null;
   if (input.promoCode) {
+    // Counted together with the form's Apply button (/api/promo/check), so
+    // codes can't be guessed here instead.
+    if (!(await withinLimit("promo", ip, 20, 10 * 60))) {
+      return NextResponse.json({ error: "validation", fields: { promoCode: "promo_rate_limited" } }, { status: 400 });
+    }
     try {
       const check = await checkPromoCode(input.promoCode, ticket.id);
       if (!check.ok) {
@@ -107,7 +114,7 @@ export async function POST(req: NextRequest) {
   // (validateRegistration already requires one with that ticket).
   if (input.studentCode) {
     // Limits guessing; a real student needs a try or two at most.
-    if (!(await withinLimit("student-code", clientIp(req), 20, 10 * 60))) {
+    if (!(await withinLimit("student-code", ip, 20, 10 * 60))) {
       return NextResponse.json({ error: "validation", fields: { studentCode: "promo_rate_limited" } }, { status: 400 });
     }
     try {

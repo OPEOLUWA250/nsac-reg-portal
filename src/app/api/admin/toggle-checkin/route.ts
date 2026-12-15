@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { adminRoute } from "@/lib/server/admin-auth";
 import { logActivity } from "@/lib/server/activity-log";
+import { dashboardAttendee } from "@/lib/server/dashboard-attendee";
+import { hasValidTicket, type Attendee } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -15,6 +17,15 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
   }
 
   const supabase = supabaseAdmin();
+  if (checkedIn) {
+    // The same rule as the scanner: no valid ticket, no entry.
+    const { data: current } = await supabase.from("attendees").select("payment_status").eq("id", id).maybeSingle();
+    if (!current) return NextResponse.json({ error: "This registration no longer exists." }, { status: 404 });
+    if (!hasValidTicket(current as Pick<Attendee, "payment_status">)) {
+      return NextResponse.json({ error: "They don't have a paid ticket, so they can't be checked in." }, { status: 409 });
+    }
+  }
+
   const update = checkedIn
     ? {
         checked_in: true,
@@ -45,5 +56,5 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
     },
     req
   );
-  return NextResponse.json({ ok: true, attendee });
+  return NextResponse.json({ ok: true, attendee: dashboardAttendee(attendee, session.role) });
 }, { superAdmin: true });

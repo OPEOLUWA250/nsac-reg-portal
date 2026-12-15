@@ -552,6 +552,7 @@ export default function RegistrationForm({
       if (json.error === "validation" && json.fields) {
         showErrors(json.fields as ValidationErrors);
       } else if (json.error === "spam_check_failed") setBanner(t.errors.spam);
+      else if (json.error === "rate_limited") setBanner(t.errors.tooMany);
       else if (json.error === "registration_closed") setBanner(t.errors.closed);
       else if (json.error === "payment_unavailable") setBanner(t.errors.payment);
       else setBanner(t.errors.server);

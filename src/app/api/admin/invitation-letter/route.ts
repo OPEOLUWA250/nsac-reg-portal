@@ -7,6 +7,7 @@ import { buildLetter, letterFilename, parseLetterInput } from "@/lib/invitation-
 import { renderLetterPages, renderLetterPdf } from "@/lib/server/invitation-letter-pdf";
 import { brandLogoPng } from "@/lib/ticket-image";
 import { logActivity } from "@/lib/server/activity-log";
+import { dashboardAttendee } from "@/lib/server/dashboard-attendee";
 import { hasValidTicket, type Attendee } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -113,5 +114,5 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
         : "Sent, but it couldn't be marked as sent.",
     });
   }
-  return NextResponse.json({ sent: true, recorded: true, attendee: updated });
+  return NextResponse.json({ sent: true, recorded: true, attendee: updated && dashboardAttendee(updated, session.role) });
 }, { superAdmin: true });

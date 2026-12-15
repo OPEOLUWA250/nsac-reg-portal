@@ -79,6 +79,7 @@ type Copy = {
     network: string;
     server: string;
     spam: string;
+    tooMany: string;
     closed: string;
     payment: string;
     passportUpload: string;
@@ -258,6 +259,7 @@ export const COPY: Record<Language, Copy> = {
         "We couldn't reach the server. Check your connection and try again. Your answers are still here.",
       server: "Something went wrong on our side. Please try again in a moment.",
       spam: "The security check failed. Please try again.",
+      tooMany: "Too many attempts from your connection. Wait 10 minutes and try again.",
       closed: "Registration is currently closed.",
       payment: "The payment service is unavailable right now. Please try again in a few minutes.",
       passportUpload:
@@ -445,6 +447,7 @@ export const COPY: Record<Language, Copy> = {
         "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez. Vos réponses sont conservées.",
       server: "Une erreur s'est produite de notre côté. Veuillez réessayer dans un instant.",
       spam: "La vérification de sécurité a échoué. Veuillez réessayer.",
+      tooMany: "Trop de tentatives depuis votre connexion. Patientez 10 minutes puis réessayez.",
       closed: "Les inscriptions sont actuellement fermées.",
       payment: "Le service de paiement est indisponible. Veuillez réessayer dans quelques minutes.",
       passportUpload:

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { Button, cx, inputClass, linkClass, PaymentBadge, RolePill, StatusPill } from "@/components/ui";
+import { Alert, Button, cx, inputClass, linkClass, PaymentBadge, RolePill, StatusPill } from "@/components/ui";
 import { IconClose, IconExternal } from "@/components/icons";
 import {
   categoryLabel,
@@ -14,7 +14,7 @@ import {
 } from "@/lib/admin-format";
 import { AUTOMATIC_SENDER } from "@/lib/payment-reminder";
 import { roleLabel } from "@/lib/role-style";
-import { ATTENDEE_ROLES, hasReceipt, hasValidTicket, type Attendee } from "@/lib/types";
+import { ATTENDEE_ROLES, hasReceipt, hasValidTicket, isPaymentReversed, type Attendee } from "@/lib/types";
 
 // Slide-over with everything we know about one registrant, plus the
 // actions super admins have (resend QR or receipt, check in, passport,
@@ -162,12 +162,17 @@ export default function AttendeeDrawer({
           <div className="mt-4 flex flex-wrap gap-2">
             {actions && (
               <>
-                <Button variant="on-dark" size="sm" onClick={actions.onToggleCheckIn} loading={busy}>
-                  {a.checked_in ? "Undo check-in" : "Mark checked in"}
-                </Button>
-                <Button variant="on-dark" size="sm" onClick={actions.onResend} disabled={busy}>
-                  Resend QR email
-                </Button>
+                {/* Without a valid ticket there's no entry, and no QR code to send. */}
+                {(a.checked_in || hasValidTicket(a)) && (
+                  <Button variant="on-dark" size="sm" onClick={actions.onToggleCheckIn} loading={busy}>
+                    {a.checked_in ? "Undo check-in" : "Mark checked in"}
+                  </Button>
+                )}
+                {hasValidTicket(a) && (
+                  <Button variant="on-dark" size="sm" onClick={actions.onResend} disabled={busy}>
+                    Resend QR email
+                  </Button>
+                )}
                 {hasReceipt(a) && (
                   <Button variant="on-dark" size="sm" onClick={actions.onResendReceipt} disabled={busy}>
                     Resend receipt
@@ -192,6 +197,14 @@ export default function AttendeeDrawer({
         </div>
 
         <div className="space-y-4 p-5 sm:p-6">
+          {isPaymentReversed(a) && (
+            <Alert tone="error" title={a.payment_status === "disputed" ? "Payment disputed" : "Payment returned"}>
+              {a.payment_status === "disputed"
+                ? "Their bank is deciding whether to take this payment back. Their QR code is on hold until then, and works again if the dispute is won."
+                : "The money went back, so their ticket and QR code no longer work. To let them register again with this email, delete this registration."}
+            </Alert>
+          )}
+
           {a.payment_status === "pending" && <PaymentReminderBox attendee={a} busy={busy} onRemind={actions?.onRemind} />}
 
           {actions && <RoleEditor key={`${a.id}:${a.role}`} attendee={a} busy={busy} onChangeRole={actions.onChangeRole} />}
@@ -230,7 +243,7 @@ export default function AttendeeDrawer({
                         </Button>
                       )
                     ) : (
-                      <span className="text-ink-3">Can be sent once they pay.</span>
+                      <span className="text-ink-3">{isPaymentReversed(a) ? "They no longer have a valid ticket." : "Can be sent once they pay."}</span>
                     )}
                   </span>
                 ) : (
@@ -268,6 +281,8 @@ export default function AttendeeDrawer({
                   </a>
                 ) : a.payment_status === "pending" ? (
                   "After payment"
+                ) : isPaymentReversed(a) ? (
+                  "None: the payment was returned or is disputed"
                 ) : (
                   "None: no payment"
                 )
@@ -310,8 +325,7 @@ export default function AttendeeDrawer({
             <Row label="Reference" value={<span className="font-mono">{a.id.slice(0, 8).toUpperCase()}</span>} />
             <Row label="Registered" value={formatDateTime(a.created_at)} />
             <Row label="Last updated" value={formatDateTime(a.updated_at)} />
-            <Row label="Source" value={a.source === "web" ? "Registration form" : a.source === "walk_in" ? "Walk-in (admin)" : a.source === "jotform" ? "Jotform" : a.source} />
-            <Row label="Jotform submission" value={a.jotform_submission_id} />
+            <Row label="Source" value={a.source === "web" ? "Registration form" : a.source === "walk_in" ? "Walk-in (admin)" : a.source} />
           </Section>
 
           {actions && (
@@ -442,7 +456,9 @@ function RoleEditor({
           </>
         ) : (
           <p className="text-sm text-ink-3">
-            No email while they haven&apos;t paid. Their confirmation email will show their category once they pay.
+            {isPaymentReversed(a)
+              ? "No email: they no longer have a valid ticket."
+              : "No email while they haven't paid. Their confirmation email will show their category once they pay."}
           </p>
         )}
       </div>

@@ -6,7 +6,12 @@ import type { NextConfig } from "next";
 const viaHttp = [{ type: "header" as const, key: "x-forwarded-proto", value: "http" }];
 const viaHttps = [{ type: "header" as const, key: "x-forwarded-proto", value: "https" }];
 
+// Forms on our pages only ever send to this site, and nothing injected into a
+// page can change where its links and scripts load from.
+const SAFE_FORMS = "base-uri 'self'; form-action 'self'";
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   // Which deployment this build is (the commit on Vercel; empty locally).
   // Admin API responses carry it, so an admin page left open across a
   // deploy can offer a reload (src/lib/app-version.ts).
@@ -50,7 +55,7 @@ const nextConfig: NextConfig = {
           // next two years, without trying http:// first.
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
           // Any http:// image, script or link on a page is loaded over https://.
-          { key: "Content-Security-Policy", value: "upgrade-insecure-requests" },
+          { key: "Content-Security-Policy", value: `upgrade-insecure-requests; ${SAFE_FORMS}` },
         ],
       },
       {
@@ -68,7 +73,7 @@ const nextConfig: NextConfig = {
         source,
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; upgrade-insecure-requests" },
+          { key: "Content-Security-Policy", value: `frame-ancestors 'none'; upgrade-insecure-requests; ${SAFE_FORMS}` },
         ],
       })),
     ];

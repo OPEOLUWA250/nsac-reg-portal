@@ -196,6 +196,14 @@ export async function createCheckoutSession({
   return session.url;
 }
 
+// The live site only accepts real money: a session paid with a Stripe test
+// card never counts there, even if a test key were set by mistake.
+function isTestPaymentOnLiveSite(session: Stripe.Checkout.Session): boolean {
+  if (process.env.VERCEL_ENV !== "production" || session.livemode !== false) return false;
+  console.error(`Refused ${session.id}: a Stripe test-mode payment on the live site. Check STRIPE_SECRET_KEY.`);
+  return true;
+}
+
 /**
  * The attendee a Checkout Session paid for, or null when it isn't one of
  * ours. The Stripe account also takes payments for the Space in Africa
@@ -204,7 +212,7 @@ export async function createCheckoutSession({
  */
 export function checkoutAttendeeId(session: Stripe.Checkout.Session | null | undefined): string | null {
   const id = session?.metadata?.attendee_id;
-  return id && session.client_reference_id === id ? id : null;
+  return id && session.client_reference_id === id && !isTestPaymentOnLiveSite(session) ? id : null;
 }
 
 function isSettled(session: Stripe.Checkout.Session): boolean {
@@ -246,6 +254,10 @@ export async function fulfillCheckoutSession(
     })
     .eq("id", attendeeId)
     .eq("payment_status", "pending")
+    // A payment page is always made after its registration. An older one belongs
+    // to a deleted registration that used the same id (say, refunded and then
+    // started again): it must not pay for the new one.
+    .lte("created_at", new Date(session.created * 1000 + CLOCK_DIFFERENCE_MS).toISOString())
     .select()
     .maybeSingle();
 
@@ -269,7 +281,7 @@ export async function fulfillCheckoutSession(
   // together don't both send it.
   const { data: existing } = await supabase.from("attendees").select("*").eq("id", attendeeId).maybeSingle();
   const attendee = (existing as Attendee | null) ?? null;
-  if (attendee?.stripe_session_id && attendee.stripe_session_id !== session.id) {
+  if (attendee?.stripe_session_id && attendee.payment_status !== "pending" && attendee.stripe_session_id !== session.id) {
     await refundDuplicatePayment(session, attendeeId);
   }
   if (
@@ -306,6 +318,9 @@ async function refundDuplicatePayment(session: Stripe.Checkout.Session, attendee
     console.error(`Couldn't refund duplicate payment ${session.id} for attendee ${attendeeId}: refund it in Stripe`, err);
   }
 }
+
+/** Stripe's clock and the database's can differ a little. */
+const CLOCK_DIFFERENCE_MS = 60_000;
 
 const EMAIL_RETRY_AFTER_MS = 60_000;
 // While email is failing, page reloads shouldn't hammer the email provider.

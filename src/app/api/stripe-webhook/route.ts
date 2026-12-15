@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { stripe, fulfillCheckoutSession } from "@/lib/payments";
+import { applyReversal, reversalFromEvent } from "@/lib/payment-reversals";
 
 export const runtime = "nodejs";
 
 // Stripe → Developers → Webhooks → add endpoint:
 //   https://YOUR-DOMAIN/api/stripe-webhook
-// Events: checkout.session.completed, checkout.session.async_payment_succeeded
+// Events: checkout.session.completed, checkout.session.async_payment_succeeded,
+//   charge.refunded, charge.dispute.created, charge.dispute.closed
 // Copy the endpoint's signing secret into STRIPE_WEBHOOK_SECRET.
 export async function POST(req: NextRequest) {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -33,6 +35,9 @@ export async function POST(req: NextRequest) {
     ) {
       await fulfillCheckoutSession(event.data.object as Stripe.Checkout.Session);
     }
+    // Refunded or disputed: the ticket stops working.
+    const reversal = reversalFromEvent(event);
+    if (reversal) await applyReversal(reversal);
   } catch (err) {
     // 500 makes Stripe retry later.
     console.error(`Failed to handle Stripe event ${event.id}`, err);

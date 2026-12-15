@@ -23,13 +23,15 @@ export function isAttendeeRole(value: string): value is AttendeeRole {
   return (ATTENDEE_ROLES as readonly string[]).includes(value);
 }
 
-/** null = legacy Jotform registration (Jotform collected the payment). */
-export type PaymentStatus = "pending" | "paid" | "not_required" | null;
+/**
+ * refunded: the money went back (a full refund, or a dispute the bank decided
+ * for the customer). disputed: their bank is still deciding. Neither has a
+ * valid ticket (src/lib/payment-reversals.ts).
+ */
+export type PaymentStatus = "pending" | "paid" | "not_required" | "refunded" | "disputed" | null;
 
 export interface Attendee {
   id: string;
-  jotform_submission_id: string | null;
-  jotform_form_id: string | null;
   full_name: string;
   first_name: string | null;
   last_name: string | null;
@@ -50,7 +52,7 @@ export interface Attendee {
   opt_in_sponsors: boolean | null;
   vat_number: string | null;
   invoice_reference: string | null;
-  /** How they registered: "web" (our form), "walk_in" (admin) or "jotform". */
+  /** How they registered: "web" (our form) or "walk_in" (admin). */
   source: string | null;
   /** "en" or "fr" — language of emails. */
   language: string | null;
@@ -86,8 +88,8 @@ export interface Attendee {
   /** Promo code used at registration, if any. */
   promo_code: string | null;
   /**
-   * 1, 2, 3...: given by the database once a registration is confirmed (paid,
-   * walk-in or Jotform), in that order. Null while awaiting payment; missing
+   * 1, 2, 3...: given by the database once a registration is confirmed (paid
+   * or walk-in), in that order. Null while awaiting payment; missing
    * until the registration_number SQL has been run.
    */
   registration_number?: number | null;
@@ -96,14 +98,23 @@ export interface Attendee {
   invitation_letter_sent_by?: string | null;
 }
 
-/** Can this attendee enter / receive their QR ticket? */
+/**
+ * Can this attendee enter / receive their QR ticket? Only when they paid or
+ * staff registered them. Anything else (awaiting payment, refunded, disputed,
+ * or a status this code doesn't know) is refused.
+ */
 export function hasValidTicket(a: Pick<Attendee, "payment_status">): boolean {
-  return a.payment_status !== "pending";
+  return a.payment_status === "paid" || a.payment_status === "not_required";
+}
+
+/** The money was taken back, or may be: the ticket no longer works. */
+export function isPaymentReversed(a: Pick<Attendee, "payment_status">): boolean {
+  return a.payment_status === "refunded" || a.payment_status === "disputed";
 }
 
 /**
  * Was there a payment to give a receipt for? Paid through the form, for more
- * than nothing: not a free pass (100% promo code), walk-in or Jotform entry.
+ * than nothing: not a free pass (100% promo code) or walk-in.
  */
 export function hasReceipt(a: Pick<Attendee, "payment_status" | "amount_cents">): boolean {
   return a.payment_status === "paid" && (a.amount_cents ?? 0) > 0;

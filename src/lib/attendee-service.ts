@@ -12,11 +12,11 @@ import { getSettings } from "@/lib/settings-store";
 import { mergeAlertRecipients } from "@/lib/alert-emails";
 import { getPassportFile } from "@/lib/server/passport-file";
 
-// Single place that creates attendees, used by the public registration form,
-// the admin walk-in form and the (legacy) Jotform webhook, so every path
-// gets the same duplicate handling, email normalisation and QR email.
+// Single place that creates attendees, used by the public registration form
+// and the admin walk-in form, so both get the same duplicate handling, email
+// normalisation and QR email.
 
-export type AttendeeSource = "web" | "walk_in" | "jotform";
+export type AttendeeSource = "web" | "walk_in";
 
 export interface NewAttendeeInput {
   /** Optional client-generated UUID. Retrying with the same id never creates a second record. */
@@ -28,8 +28,6 @@ export interface NewAttendeeInput {
   phone?: string | null;
   language?: EmailLanguage;
   source: AttendeeSource;
-  jotform_submission_id?: string | null;
-  jotform_form_id?: string | null;
   raw_payload?: unknown;
   /**
    * Extra attendee columns (job_title, nationality, ticket_type,
@@ -41,7 +39,7 @@ export interface NewAttendeeInput {
 export type CreateAttendeeResult =
   /** A new record was created. */
   | { status: "created"; attendee: Attendee }
-  /** Same id / Jotform submission seen before (a retry): the existing record. */
+  /** Same id seen before (a retry): the existing record. */
   | { status: "retry"; attendee: Attendee }
   /** Someone is already registered with this email. */
   | { status: "duplicate_email"; attendee: Attendee };
@@ -58,7 +56,7 @@ function escapeLike(value: string): string {
 async function findByEmail(email: string): Promise<Attendee | null> {
   const supabase = supabaseAdmin();
   // Case-insensitive match, so rows saved before emails were lowercased
-  // (e.g. "Ama@Example.com" from Jotform) still count as duplicates.
+  // (e.g. "Ama@Example.com") still count as duplicates.
   const { data, error } = await supabase
     .from("attendees")
     .select("*")
@@ -79,28 +77,44 @@ export async function isEmailRegistered(email: string): Promise<boolean> {
   return Boolean(existing && existing.payment_status !== "pending");
 }
 
-async function findBy(column: "id" | "jotform_submission_id", value: string) {
-  const supabase = supabaseAdmin();
-  const { data, error } = await supabase
-    .from("attendees")
-    .select("*")
-    .eq(column, value)
-    .maybeSingle();
+async function findById(id: string): Promise<Attendee | null> {
+  const { data, error } = await supabaseAdmin().from("attendees").select("*").eq("id", id).maybeSingle();
   if (error) throw error;
   return data as Attendee | null;
 }
 
+/**
+ * The same submission sent again. If they came back and corrected their email
+ * before paying, the registration takes the new one: that's where the ticket
+ * goes, and the email a student code was checked against.
+ */
+async function resumeRegistration(existing: Attendee, email: string): Promise<CreateAttendeeResult> {
+  if (existing.payment_status !== "pending" || normalizeEmail(existing.email) === email) return { status: "retry", attendee: existing };
+  const { data, error } = await supabaseAdmin()
+    .from("attendees")
+    .update({ email })
+    .eq("id", existing.id)
+    .eq("payment_status", "pending")
+    .select()
+    .maybeSingle();
+  if (error?.code === UNIQUE_VIOLATION) {
+    const other = await findByEmail(email);
+    if (other) return { status: "duplicate_email", attendee: other };
+  }
+  if (error) throw error;
+  // No row: it was paid a moment ago, for the email it had.
+  return { status: "retry", attendee: (data as Attendee | null) ?? (await findById(existing.id)) ?? existing };
+}
+
+const UNIQUE_VIOLATION = "23505";
+
 export async function createAttendee(input: NewAttendeeInput): Promise<CreateAttendeeResult> {
   const email = normalizeEmail(input.email);
 
-  // 1. Retries: the same client submission or the same Jotform submission.
+  // 1. Retries: the same client submission.
   if (input.id) {
-    const existing = await findBy("id", input.id);
-    if (existing) return { status: "retry", attendee: existing };
-  }
-  if (input.jotform_submission_id) {
-    const existing = await findBy("jotform_submission_id", input.jotform_submission_id);
-    if (existing) return { status: "retry", attendee: existing };
+    const existing = await findById(input.id);
+    if (existing) return resumeRegistration(existing, email);
   }
 
   // 2. One registration per email address.
@@ -120,8 +134,6 @@ export async function createAttendee(input: NewAttendeeInput): Promise<CreateAtt
     language: input.language ?? "en",
     source: input.source,
     unique_code: generateUniqueCode(),
-    jotform_submission_id: input.jotform_submission_id ?? null,
-    jotform_form_id: input.jotform_form_id ?? null,
     raw_payload: input.raw_payload ?? null,
   };
   if (input.id) row.id = input.id;
@@ -129,15 +141,11 @@ export async function createAttendee(input: NewAttendeeInput): Promise<CreateAtt
   const { data, error } = await supabase.from("attendees").insert(row).select().single();
 
   if (error) {
-    // 23505 = unique violation: two requests raced. Resolve to whatever won.
-    if (error.code === "23505") {
+    // Two requests raced. Resolve to whatever won.
+    if (error.code === UNIQUE_VIOLATION) {
       if (input.id) {
-        const existing = await findBy("id", input.id);
-        if (existing) return { status: "retry", attendee: existing };
-      }
-      if (input.jotform_submission_id) {
-        const existing = await findBy("jotform_submission_id", input.jotform_submission_id);
-        if (existing) return { status: "retry", attendee: existing };
+        const existing = await findById(input.id);
+        if (existing) return resumeRegistration(existing, email);
       }
       const existing = await findByEmail(email);
       if (existing) return { status: "duplicate_email", attendee: existing };
@@ -222,7 +230,7 @@ export async function sendAttendeeReceipt(attendee: Attendee): Promise<boolean> 
 export async function sendAttendeeQr(attendee: Attendee, { paymentId }: { paymentId?: string | null } = {}): Promise<boolean> {
   if (!hasValidTicket(attendee)) {
     // Never email an entry QR code for an unpaid registration.
-    console.warn(`Not sending QR to attendee ${attendee.id}: payment pending`);
+    console.warn(`Not sending QR to attendee ${attendee.id}: payment ${attendee.payment_status}`);
     return false;
   }
   try {
@@ -271,7 +279,7 @@ export async function sendCategoryChangeNotice(attendee: Attendee): Promise<bool
   if (!hasValidTicket(attendee)) {
     // Never email an entry QR code for an unpaid registration. Their
     // confirmation email shows the new category once they pay.
-    console.warn(`Not sending category email to attendee ${attendee.id}: payment pending`);
+    console.warn(`Not sending category email to attendee ${attendee.id}: payment ${attendee.payment_status}`);
     return false;
   }
   try {

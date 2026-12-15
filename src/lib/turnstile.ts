@@ -12,7 +12,7 @@ export async function verifyTurnstile(token: unknown, ip: string | null): Promis
   if (typeof token !== "string" || !token || token.length > 2048) return false;
 
   const body = new URLSearchParams({ secret, response: token });
-  if (ip) body.set("remoteip", ip);
+  if (ip && ip !== "unknown") body.set("remoteip", ip);
 
   try {
     const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {

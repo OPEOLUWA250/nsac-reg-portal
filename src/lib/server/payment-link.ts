@@ -7,7 +7,7 @@ import { checkStudentCode } from "@/lib/student-codes";
 import { discountedCents, STUDENT_TICKET_ID, type Ticket } from "@/lib/tickets";
 import { describeError } from "@/lib/describe-error";
 import { publicBaseUrl, toHttps } from "@/lib/public-url";
-import type { Attendee } from "@/lib/types";
+import { hasValidTicket, type Attendee } from "@/lib/types";
 
 // The "Complete my payment" link in payment reminders: /pay/<id>.<signature>.
 // The signature (an HMAC of the registration id) means only links we sent
@@ -72,10 +72,13 @@ export type PaymentOffer =
     }
   | { kind: "choose"; tickets: Ticket[]; previousTicket: string | null }
   | { kind: "paid" }
+  /** Refunded or disputed: nothing to pay here, they write to the organisers. */
+  | { kind: "reversed" }
   | { kind: "closed" };
 
 export async function paymentOffer(attendee: Attendee, options: { ticketId?: string | null; now?: Date } = {}): Promise<PaymentOffer> {
-  if (attendee.payment_status !== "pending") return { kind: "paid" };
+  if (hasValidTicket(attendee)) return { kind: "paid" };
+  if (attendee.payment_status !== "pending") return { kind: "reversed" };
   if (!(await isRegistrationOpen())) return { kind: "closed" };
   const onSale = await availableTickets(options.now);
   // Anyone can pick a ticket on sale, except the Student one, which needs their own code.

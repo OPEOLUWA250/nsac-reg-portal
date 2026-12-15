@@ -12,7 +12,9 @@ export function paymentLabel(status: Attendee["payment_status"], source?: string
   if (status === "pending") return "Awaiting payment";
   if (status === "paid") return "Paid";
   if (status === "not_required") return "Not required";
-  return "Jotform";
+  if (status === "refunded") return "Refunded";
+  if (status === "disputed") return "Payment disputed";
+  return "Unknown";
 }
 
 export function categoryLabel(code: string | null): string {

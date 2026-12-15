@@ -4,6 +4,7 @@ import { createAttendee, sendAttendeeQr } from "@/lib/attendee-service";
 import { ATTENDEE_ROLES, isAttendeeRole } from "@/lib/types";
 import { describeError } from "@/lib/describe-error";
 import { logActivity } from "@/lib/server/activity-log";
+import { dashboardAttendee } from "@/lib/server/dashboard-attendee";
 import { roleLabel } from "@/lib/role-style";
 
 export const runtime = "nodejs";
@@ -76,5 +77,5 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
     req
   );
   // Attendee is created even if the email failed — admin can hit Resend.
-  return NextResponse.json({ ok: true, attendee: outcome.attendee, emailSent });
+  return NextResponse.json({ ok: true, attendee: dashboardAttendee(outcome.attendee, session.role), emailSent });
 }, { superAdmin: true });

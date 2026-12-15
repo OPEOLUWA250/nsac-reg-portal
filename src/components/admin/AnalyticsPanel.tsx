@@ -10,7 +10,7 @@ import { categoryLabel, jobFunctionLabel, money, relativeTime } from "@/lib/admi
 import { bucketByDay, countBy } from "@/lib/analytics";
 import { EVENT_INFO } from "@/lib/event-info";
 import { roleLabel } from "@/lib/role-style";
-import type { Attendee } from "@/lib/types";
+import { hasValidTicket, type Attendee } from "@/lib/types";
 import type { Ticket } from "@/lib/tickets";
 
 // /admin/analytics: registrations and revenue over time, tickets, who
@@ -22,11 +22,8 @@ type Range = "30" | "90" | "all";
 type Metric = "registrations" | "revenue";
 type Audience = "everyone" | "confirmed";
 
-const SOURCE_LABELS: Record<string, string> = { web: "Registration form", walk_in: "Walk-in (added by staff)", jotform: "Jotform" };
+const SOURCE_LABELS: Record<string, string> = { web: "Registration form", walk_in: "Walk-in (added by staff)" };
 const LANGUAGE_LABELS: Record<string, string> = { en: "English", fr: "French" };
-
-// Registered and not left waiting at the payment step.
-const isConfirmed = (a: Attendee) => a.payment_status !== "pending";
 
 export default function AnalyticsPanel() {
   const { apiCall, me } = useAdmin();
@@ -87,7 +84,7 @@ export default function AnalyticsPanel() {
   );
 
   const all = useMemo(() => attendees ?? [], [attendees]);
-  const audienceList = useMemo(() => (audience === "confirmed" ? all.filter(isConfirmed) : all), [all, audience]);
+  const audienceList = useMemo(() => (audience === "confirmed" ? all.filter(hasValidTicket) : all), [all, audience]);
 
   // ---------- headline numbers ----------
 
@@ -98,7 +95,7 @@ export default function AnalyticsPanel() {
     const checkedIn = all.filter((a) => a.checked_in).length;
     return {
       total: all.length,
-      confirmed: all.filter(isConfirmed).length,
+      confirmed: all.filter(hasValidTicket).length,
       paid: paid.length,
       pending,
       revenueCents,
@@ -169,7 +166,7 @@ export default function AnalyticsPanel() {
       jobFunction: countBy(list, (a) => jobFunctionLabel(a.job_function)),
       organisation: countBy(list, (a) => orgNames.get(a.organization?.trim().toLowerCase() ?? "")),
       role: countBy(list, (a) => roleLabel(a.role)),
-      source: countBy(list, (a) => SOURCE_LABELS[a.source ?? ""] ?? (a.source ? a.source : "Jotform")),
+      source: countBy(list, (a) => SOURCE_LABELS[a.source ?? ""] ?? a.source ?? "Unknown"),
       promo: countBy(list, (a) => a.promo_code?.toUpperCase()),
       language: countBy(list, (a) => (a.language ? LANGUAGE_LABELS[a.language] ?? a.language : null)),
       flags,

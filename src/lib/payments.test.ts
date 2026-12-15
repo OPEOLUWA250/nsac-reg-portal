@@ -19,7 +19,7 @@ vi.mock("@/lib/student-codes", () => ({ markStudentCodeUsed: used }));
 import { checkoutAttendeeId, createCheckoutSession, fulfillCheckoutSession, TICKET_PRODUCT_ID } from "./payments";
 import { createPromoCode, isPromoExpired, setPromoCodeActive, updatePromoCode, type PromoCode } from "./promo-codes";
 
-const session = (fields: Partial<Stripe.Checkout.Session>) => fields as Stripe.Checkout.Session;
+const session = (fields: Partial<Stripe.Checkout.Session>) => ({ created: 1_796_000_000, ...fields }) as Stripe.Checkout.Session;
 const ticket = {
   id: "standard", name: { en: "Standard", fr: "Standard FR" }, description: { en: "", fr: "" },
   amountCents: 50000, currency: "eur", availableUntil: null, active: true, sortOrder: 1,
@@ -166,7 +166,7 @@ it("uses up a student code only once the payment has gone through", async () => 
   const paidRow = { id: "a1", payment_status: "paid" };
   vi.mocked(supabaseAdmin).mockReturnValue({
     from: () => ({
-      update: () => ({ eq: () => ({ eq: () => ({ select: () => ({ maybeSingle: async () => ({ data: paidRow, error: null }) }) }) }) }),
+      update: () => ({ eq: () => ({ eq: () => ({ lte: () => ({ select: () => ({ maybeSingle: async () => ({ data: paidRow, error: null }) }) }) }) }) }),
       select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: "a1", payment_status: "pending" }, error: null }) }) }),
     }),
   } as never);

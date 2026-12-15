@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { adminRoute } from "@/lib/server/admin-auth";
 import { scannerAttendee } from "@/lib/scanner-attendee";
 import { logActivity } from "@/lib/server/activity-log";
+import { hasValidTicket, isPaymentReversed } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -26,9 +27,10 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
-  if (existing.payment_status === "pending") {
+  if (!hasValidTicket(existing)) {
+    const problem = isPaymentReversed(existing) ? "The payment for this ticket was returned, so it's no longer valid." : "Payment not completed for this registration.";
     return NextResponse.json(
-      { error: "Payment not completed for this registration. Send them to the help desk." },
+      { error: `${problem} Send them to the help desk.` },
       { status: 409 }
     );
   }

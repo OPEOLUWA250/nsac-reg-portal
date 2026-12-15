@@ -6,9 +6,6 @@ Checkout**; once payment succeeds they get a unique QR check-in code
 (`unique_code`) on screen and by email. Event staff use a camera-based
 scanner (`/checkin`) and an admin dashboard (`/admin`).
 
-The Jotform webhook still works during the switch-over; remove it once the
-Jotform form is closed.
-
 ## Flow
 
 1. Attendee fills in the form at `/` (same questions as the old Jotform form:
@@ -128,9 +125,6 @@ Jotform form is closed.
      server-side only and bypass RLS on purpose.
    - `RESEND_API_KEY` / `EMAIL_FROM` — from [resend.com](https://resend.com).
      `EMAIL_FROM` must be on a domain you've verified with Resend.
-   - `JOTFORM_WEBHOOK_SECRET` — optional, appended as `?secret=...` to the
-     webhook URL so random internet POSTs can't create fake attendees.
-
    - `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` / `PUBLIC_BASE_URL` —
      for payments (see `.env.local.example`).
    - `NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` — optional
@@ -160,6 +154,7 @@ Jotform form is closed.
 
 3. In Stripe → Developers → Webhooks, add
    `https://your-domain.com/api/stripe-webhook` with the events
+   `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed`,
    `checkout.session.completed` and
    `checkout.session.async_payment_succeeded`, and copy its signing secret
    into `STRIPE_WEBHOOK_SECRET`. Test the whole flow with Stripe test keys
@@ -169,9 +164,7 @@ Jotform form is closed.
    required — use `https://` or `localhost`, browsers block camera access on
    plain HTTP elsewhere).
 
-5. Deploy (e.g. Vercel). While Jotform is still live, in Jotform: **Settings → Integrations →
-   Webhooks**, add:
-   `https://your-domain.com/api/jotform-webhook?secret=YOUR_JOTFORM_WEBHOOK_SECRET`
+5. Deploy (e.g. Vercel).
 
 ## Attendee schema
 
@@ -195,17 +188,17 @@ dashboard; later changes came from the setup scripts (see step 2 above). Origina
 | `badge_printed_at` | timestamptz | |
 | `badge_print_count` | int | |
 | `qr_email_sent_at` | timestamptz | |
-| `raw_payload` | jsonb | full raw Jotform submission, for debugging |
+| `raw_payload` | jsonb | which form it came from |
 | `created_at` / `updated_at` | timestamptz | |
 
 Added by the registration-form migration: `first_name`, `last_name`,
 `job_title`, `nationality`, `residence_country`, `organization_country`,
 `professional_category`, `job_function`, `needs_invitation_letter`,
 `passport_path`, `food_allergies`, `opt_in_organizer`, `opt_in_sponsors`,
-`vat_number`, `invoice_reference`, `source` (`web` / `walk_in` / `jotform`),
+`vat_number`, `invoice_reference`, `source` (`web` / `walk_in`),
 `language` (`en` / `fr`), `consent_at`, `ticket_type`, `amount_cents`,
-`currency`, `payment_status` (`pending` / `paid` / `not_required`; empty
-for Jotform rows), `stripe_session_id`, `paid_at`.
+`currency`, `payment_status` (`pending` / `paid` / `not_required` for
+walk-ins / `refunded` / `disputed`), `stripe_session_id`, `paid_at`.
 
 Added for invitation letters: `invitation_letter_sent_at` (timestamptz) and
 `invitation_letter_sent_by` (text, the admin's email). Until they exist,
@@ -279,17 +272,20 @@ It has an index on `(at desc)` and on `actor_email`. RLS is on with no
 policies (server only). Until the table exists, actions still work and the
 server log says once that nothing is being recorded.
 
-## Jotform field mapping
+## No ticket without payment
 
-`src/lib/jotform-mapping.ts` matches your Jotform fields by *keyword* in the
-field name (e.g. anything containing "email", "name", "role"/"type") since
-the exact field IDs weren't available when this was built. **Submit a real
-test entry through your Jotform once it's wired up**, check the
-`raw_payload` column on the resulting Supabase row (or your server logs) to
-see the actual field keys Jotform sent, and tighten the matching in that file
-if anything mapped incorrectly — especially the role keyword lists, since
-those decide what prints on the badge (Speaker / Delegate / Host / Staff /
-Sponsor).
+- Every form registration starts as `pending`. Only Stripe can change that to
+  `paid`: its signed webhook, or the success page asking Stripe directly
+  (`fulfillCheckoutSession` in `src/lib/payments.ts`). Prices and codes are
+  checked on the server; nothing the browser says about them is trusted.
+- `hasValidTicket` (`src/lib/types.ts`) decides who gets a QR code, a ticket,
+  a letter and entry: `paid` or `not_required` (walk-ins added by a super
+  admin), and nothing else. Use it rather than comparing statuses.
+- A full refund or a lost dispute makes the ticket `refunded`, and an open
+  dispute puts it on hold (`disputed`); see `src/lib/payment-reversals.ts`.
+  This needs the Stripe webhook to send `charge.refunded`,
+  `charge.dispute.created` and `charge.dispute.closed` as well as the two
+  `checkout.session` events.
 
 ## Notes / next steps
 

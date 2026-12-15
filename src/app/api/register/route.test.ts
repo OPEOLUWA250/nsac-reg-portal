@@ -62,6 +62,29 @@ it("refuses a registration without a passport", async () => {
   expect(mocks.checkout).not.toHaveBeenCalled();
 });
 
+it("stops promo codes being guessed here instead of with the Apply button", async () => {
+  mocks.promo.mockReset();
+  mocks.limit.mockImplementation(async (scope: string) => scope !== "promo");
+  const response = await POST(request({ ...input, promoCode: "SPONSOR" } as typeof input));
+  expect(await response.json()).toMatchObject({ fields: { promoCode: "promo_rate_limited" } });
+  expect(mocks.promo).not.toHaveBeenCalled();
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it("limits how many registrations one connection can start", async () => {
+  mocks.limit.mockImplementation(async (scope: string) => scope !== "register");
+  const response = await POST(request());
+  expect(response.status).toBe(429);
+  expect(await response.json()).toEqual({ error: "rate_limited" });
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it("ignores a price or payment status sent by the browser", async () => {
+  await POST(request({ ...input, amountCents: 1, amount_cents: 1, payment_status: "paid", currency: "ngn" } as typeof input));
+  expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ details: expect.objectContaining({ payment_status: "pending", amount_cents: 50000, currency: "eur" }) }));
+  expect(mocks.checkout).toHaveBeenCalledWith(expect.objectContaining({ ticket: expect.objectContaining({ amountCents: 50000 }) }));
+});
+
 it.each(["vip", "speaker"])("doesn't let people register themselves as %s (admins do that)", async (category) => {
   const response = await POST(request({ ...input, category }));
   expect(response.status).toBe(400);
@@ -109,7 +132,7 @@ describe("Student ticket", () => {
   });
 
   it("stops code guessing", async () => {
-    mocks.limit.mockResolvedValue(false);
+    mocks.limit.mockImplementation(async (scope: string) => scope !== "student-code");
     const response = await POST(request(student as typeof input));
     expect(await response.json()).toMatchObject({ fields: { studentCode: "promo_rate_limited" } });
     expect(mocks.student).not.toHaveBeenCalled();
