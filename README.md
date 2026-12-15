@@ -40,7 +40,11 @@ Jotform form is closed.
    hide/show, delete unused tickets), **Settings** (`/admin/settings`:
    open/close registration, status of payments, email and security) and
    **Admins** (`/admin/admins`, super admins only: add admins with a
-   temporary password, change roles, remove them). Everyone signs in at
+   temporary password, change roles, remove them). Ordinary admins only see
+   the Dashboard (the list, details and CSV export, with no buttons that
+   change anything) and Media accreditation submissions (without passport
+   numbers or documents), and can use the scanner; everything else is for
+   super admins (`src/lib/admin-access.ts`). Everyone signs in at
    `/admin/login` with email and password (see **Admin sign-in** below).
    The dashboard (refreshes every 20 seconds):
    - **Overview** — registrations (and new in the last 24 h), paid, revenue,
@@ -149,8 +153,9 @@ Jotform form is closed.
 
    The media accreditation form needs its own table (`media_accreditations`)
    and private storage bucket (`media-accreditation`), created once in the
-   Supabase SQL Editor. Applications are visible to super admins in
-   **Admin → Media accreditation**. Passport and press-card files are stored
+   Supabase SQL Editor. Admins see the applications in
+   **Admin → Media accreditation**; only super admins review them, download
+   the Excel file, or see passport numbers and documents. Passport and press-card files are stored
    in a private bucket and opened through short-lived download links.
 
 3. In Stripe → Developers → Webhooks, add

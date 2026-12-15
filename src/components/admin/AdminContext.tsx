@@ -27,6 +27,7 @@ interface AdminContextValue {
 const AdminContext = createContext<AdminContextValue | null>(null);
 
 const ACTIVITY_PING_MS = 5 * 60_000;
+const SESSION_RETRY_MS = 5_000;
 const ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
 
 // The session ended (expired, signed out in another tab, access removed):
@@ -84,11 +85,23 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     };
   }, [apiCall]);
 
+  // The menu depends on who this is, so a failed check is tried again
+  // (except 401, which already goes to the sign-in page).
   useEffect(() => {
-    apiCall("/api/auth/session").then(
-      (json) => setMe({ email: String(json.email), role: json.role === "super_admin" ? "super_admin" : "admin" }),
-      () => undefined // 401 already redirects; anything else: the menu shows without a name
-    );
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const load = () =>
+      apiCall("/api/auth/session").then(
+        (json) => setMe({ email: String(json.email), role: json.role === "super_admin" ? "super_admin" : "admin" }),
+        (err: { status?: number }) => {
+          if (!stopped && err.status !== 401) retry = setTimeout(load, SESSION_RETRY_MS);
+        }
+      );
+    load();
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+    };
   }, [apiCall]);
 
   const signOut = useCallback(async () => {

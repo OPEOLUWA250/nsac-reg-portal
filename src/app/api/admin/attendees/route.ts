@@ -9,6 +9,7 @@ import { roleLabel } from "@/lib/role-style";
 
 export const runtime = "nodejs";
 
+// Every admin can see the list (and download it from the dashboard).
 export const GET = adminRoute(async (req: NextRequest) => {
   const supabase = supabaseAdmin();
   const { data: attendees, error } = await supabase
@@ -29,7 +30,7 @@ export const GET = adminRoute(async (req: NextRequest) => {
 // isn't offered on the public form). With `notify`, emails them their new
 // category when their ticket is valid. Their QR code doesn't change, and
 // the badge shows the new category.
-// Making someone a VIP, or taking it away, is for super admins only.
+// Super admins only, like every change to a registration.
 export const PATCH = adminRoute(async (req: NextRequest, _context, session) => {
   const isSuper = session.role === "super_admin";
   const body = await req.json().catch(() => null);
@@ -79,7 +80,7 @@ export const PATCH = adminRoute(async (req: NextRequest, _context, session) => {
     console.error(`Change category failed for ${id}: ${describeError(err)}`);
     return NextResponse.json({ error: "Couldn't change the category. Try again." }, { status: 500 });
   }
-});
+}, { superAdmin: true });
 
 // DELETE /api/admin/attendees?id=<uuid>          one registration
 // DELETE /api/admin/attendees?all=1&confirm=DELETE every registration

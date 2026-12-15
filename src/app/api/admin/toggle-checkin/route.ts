@@ -7,6 +7,7 @@ export const runtime = "nodejs";
 
 // Manual override for edge cases (attendee lost their QR, staff verifies
 // identity by hand, or an accidental scan needs undoing).
+// Super admins only; other admins check people in with the scanner.
 export const POST = adminRoute(async (req: NextRequest, _context, session) => {
   const { id, checkedIn } = await req.json();
   if (!id || typeof id !== "string" || typeof checkedIn !== "boolean") {
@@ -45,4 +46,4 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
     req
   );
   return NextResponse.json({ ok: true, attendee });
-});
+}, { superAdmin: true });

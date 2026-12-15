@@ -14,6 +14,8 @@ const STATUS_WORD: Record<(typeof STATUSES)[number], string> = {
   rejected: "rejected",
 };
 
+const SUPER_ADMIN_FIELDS = ["passport_number", "passport_path", "press_card_path"];
+
 const NOT_SET_UP =
   "Media accreditation isn't set up yet: run the media accreditation setup SQL in the Supabase SQL Editor.";
 
@@ -21,7 +23,9 @@ function isNotSetUp(error: { code?: string } | null): boolean {
   return ["PGRST205", "42P01"].includes(error?.code ?? "");
 }
 
-export const GET = adminRoute(async () => {
+// Every admin can see the applications. Passport numbers and where the
+// documents are stored only go to super admins.
+export const GET = adminRoute(async (_req: NextRequest, _context, session) => {
   try {
     const { data, error } = await supabaseAdmin()
       .from("media_accreditations")
@@ -29,13 +33,20 @@ export const GET = adminRoute(async () => {
       .order("created_at", { ascending: false });
     if (isNotSetUp(error)) return NextResponse.json({ error: NOT_SET_UP }, { status: 503 });
     if (error) throw error;
-    return NextResponse.json({ applications: data ?? [] });
+    const applications = (data ?? []).map((row) => {
+      if (session.role === "super_admin") return row;
+      const visible = { ...row };
+      for (const key of SUPER_ADMIN_FIELDS) delete visible[key];
+      return visible;
+    });
+    return NextResponse.json({ applications });
   } catch (err) {
     console.error(`List media accreditation applications failed: ${describeError(err)}`);
     return NextResponse.json({ error: "Couldn't load media accreditation applications." }, { status: 500 });
   }
-}, { superAdmin: true });
+});
 
+// Super admins only.
 export const PATCH = adminRoute(async (req: NextRequest, _context, session) => {
   let body: Record<string, unknown> | null = null;
   try {

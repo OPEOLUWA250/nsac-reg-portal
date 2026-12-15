@@ -36,4 +36,4 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
     req
   );
   return NextResponse.json({ ok: true });
-});
+}, { superAdmin: true });

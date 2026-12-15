@@ -37,7 +37,7 @@ interface AdminsResponse {
 }
 
 const ROLE_NAME: Record<Role, string> = { admin: "Admin", super_admin: "Super admin" };
-const ROLE_HELP = "Admins can do everything except manage admins and delete all registrations. Super admins can do both.";
+const ROLE_HELP = "Admins can see who registered and who has paid, export the list, see media accreditation submissions, and use the check-in scanner. They can't add, change or delete anything. Super admins can do everything.";
 
 // Easy to read aloud or type: no 0/O, 1/l/I.
 const PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";

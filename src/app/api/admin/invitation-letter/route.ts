@@ -14,7 +14,7 @@ export const runtime = "nodejs";
 // POST /api/admin/invitation-letter
 //   { id, action: "preview" | "send", senderEmail, signatoryName,
 //     signatoryTitle?, passportNumber?, language, copyToSender }
-// Letters are never sent on their own: an admin opens the preview from the
+// Letters are never sent on their own: a super admin opens the preview from the
 // dashboard (the attendee's details are filled in), checks it, and sends it.
 // "preview" returns the email and the letter's pages as pictures; "send"
 // emails the letter as a PDF and records who sent it and when.
@@ -114,4 +114,4 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
     });
   }
   return NextResponse.json({ sent: true, recorded: true, attendee: updated });
-});
+}, { superAdmin: true });

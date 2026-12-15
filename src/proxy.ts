@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import type { User } from "@supabase/supabase-js";
+import { canOpenAdminPage } from "@/lib/admin-access";
 import { ADMIN_COOKIE_OPTIONS, resolveAdminRole, supabaseAuthConfig } from "@/lib/server/admin-roles";
 import {
   ADMIN_ACTIVITY_COOKIE,
@@ -15,6 +16,7 @@ import {
 //   - inactive too long      -> signed out, then as above (src/lib/server/admin-idle.ts)
 //   - temporary password     -> /admin/reset-password
 //   - already signed in, on /admin/login -> /admin
+//   - a super admin page, as an ordinary admin -> /admin (src/lib/admin-access.ts)
 // It also refreshes the Supabase session cookies on every admin page load,
 // and counts the page load as activity.
 
@@ -78,6 +80,7 @@ export async function proxy(request: NextRequest) {
   }
   if (user?.app_metadata?.must_change_password === true && pathname !== RESET) return redirect(RESET);
   if (pathname === LOGIN) return redirect("/admin");
+  if (pathname.startsWith("/admin") && !canOpenAdminPage(pathname, role)) return redirect("/admin");
   return response;
 }
 

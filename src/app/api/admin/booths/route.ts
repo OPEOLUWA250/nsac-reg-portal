@@ -8,8 +8,7 @@ import { logActivity } from "@/lib/server/activity-log";
 export const runtime = "nodejs";
 
 // /admin/booths: which company has which booth on the venue map. List (GET),
-// assign or edit (PUT), free a booth (DELETE). Any admin: selling booths is
-// day-to-day work.
+// assign or edit (PUT), free a booth (DELETE). Super admins only.
 
 const NOT_SET_UP = "Booths aren't fully set up yet: run the booth assignments setup SQL in the Supabase SQL Editor.";
 
@@ -25,7 +24,7 @@ export const GET = adminRoute(async () => {
   } catch (err) {
     return failed("Load the booths", err);
   }
-});
+}, { superAdmin: true });
 
 // Body: { boothCode, status: "sold" | "reserved", companyName, sector?, website? }
 export const PUT = adminRoute(async (req: NextRequest, _context, session) => {
@@ -51,7 +50,7 @@ export const PUT = adminRoute(async (req: NextRequest, _context, session) => {
   } catch (err) {
     return failed("Save the booth", err);
   }
-});
+}, { superAdmin: true });
 
 // Body: { boothCode }
 export const DELETE = adminRoute(async (req: NextRequest, _context, session) => {
@@ -69,4 +68,4 @@ export const DELETE = adminRoute(async (req: NextRequest, _context, session) => 
   } catch (err) {
     return failed("Free the booth", err);
   }
-});
+}, { superAdmin: true });

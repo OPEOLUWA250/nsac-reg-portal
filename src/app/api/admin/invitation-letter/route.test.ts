@@ -35,7 +35,7 @@ vi.mock("@/lib/supabase-admin", () => ({
   }),
 }));
 
-const session = { user: { id: "admin-id" }, email: "admin@example.com", role: "admin", mustChangePassword: false } as AdminSession;
+const session = { user: { id: "admin-id" }, email: "admin@example.com", role: "super_admin", mustChangePassword: false } as AdminSession;
 const id = "12345678-1234-4234-8234-123456789abc";
 const attendee = {
   id,
@@ -113,9 +113,11 @@ describe("invitation letters", () => {
     expect((await bad.json()).fields).toMatchObject({ senderEmail: expect.any(String), signatoryName: expect.any(String) });
   });
 
-  it("is for signed-in admins only", async () => {
+  it("is for super admins only", async () => {
     mocks.session.mockResolvedValue(null);
     expect((await post({ id, action: "send", ...fields })).status).toBe(401);
+    mocks.session.mockResolvedValue({ ...session, role: "admin" });
+    expect((await post({ id, action: "send", ...fields })).status).toBe(403);
     expect(mocks.send).not.toHaveBeenCalled();
   });
 });

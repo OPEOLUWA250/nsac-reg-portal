@@ -9,8 +9,8 @@ import { hasReceipt, type Attendee } from "@/lib/types";
 export const runtime = "nodejs";
 
 // A registrant's payment receipt (PDF), from their details in the dashboard.
-//   GET  ?id=…  downloads it
-//   POST {id}   emails it to them again ("Resend receipt")
+//   GET  ?id=…  downloads it (any admin)
+//   POST {id}   emails it to them again ("Resend receipt"; super admins)
 
 const NO_PAYMENT = "No receipt: there was no payment for this registration (free pass, walk-in or awaiting payment).";
 
@@ -55,4 +55,4 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
     req
   );
   return NextResponse.json({ ok: true });
-});
+}, { superAdmin: true });

@@ -8,7 +8,8 @@ export const runtime = "nodejs";
 
 // Tickets & prices, edited from /admin. Changes show on /register straight
 // away. Registrations already made keep the price they were charged.
-// Every admin can see them; only super admins can change them.
+// Every admin can read them (the dashboard shows ticket names); only super
+// admins can open the page or change them.
 export const GET = adminRoute(async (req: NextRequest) => {
   try {
     const [tickets, counts] = await Promise.all([listTickets(), ticketRegistrationCounts()]);

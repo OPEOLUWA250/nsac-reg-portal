@@ -9,6 +9,7 @@ import { ADMIN_NAV, ADMIN_NAV_BOTTOM, isAdminPathActive, type NavItem } from "@/
 import { usePopover } from "@/components/usePopover";
 import { IconBell, IconChevronDown, IconClose, IconCog, IconKey, IconLogout, IconMenu, IconScan, IconUser } from "@/components/icons";
 import { Button, cx, Skeleton, Spinner } from "@/components/ui";
+import { canOpenAdminPage } from "@/lib/admin-access";
 import { relativeTime } from "@/lib/admin-format";
 import type { ActivityItem } from "@/app/api/admin/activity/route";
 import { APP_UPDATE_EVENT } from "@/lib/app-version";
@@ -100,7 +101,7 @@ function UpdateBar() {
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { me } = useAdmin();
-  const allowed = (item: NavItem) => !item.superAdminOnly || me?.role === "super_admin";
+  const allowed = (item: NavItem) => canOpenAdminPage(item.href, me?.role);
   const top = ADMIN_NAV.filter(allowed);
   const bottom = ADMIN_NAV_BOTTOM.filter(allowed);
   return (
@@ -115,12 +116,16 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           {top.map((item) => (
             <SidebarLink key={item.href} item={item} active={isAdminPathActive(pathname, item.href)} onNavigate={onNavigate} />
           ))}
+          {/* Which links they get depends on who they are. */}
+          {!me && [0, 1, 2].map((i) => <div key={i} aria-hidden="true" className="mx-3.5 my-3 h-5 rounded-sm bg-white/10" />)}
         </div>
-        <div className="mt-auto space-y-1 border-t border-white/15 py-3">
-          {bottom.map((item) => (
-            <SidebarLink key={item.href} item={item} active={isAdminPathActive(pathname, item.href)} onNavigate={onNavigate} />
-          ))}
-        </div>
+        {bottom.length > 0 && (
+          <div className="mt-auto space-y-1 border-t border-white/15 py-3">
+            {bottom.map((item) => (
+              <SidebarLink key={item.href} item={item} active={isAdminPathActive(pathname, item.href)} onNavigate={onNavigate} />
+            ))}
+          </div>
+        )}
       </nav>
     </div>
   );
@@ -401,9 +406,11 @@ function ProfileMenu() {
             {me && <p className="text-xs text-ink-3">{roleName}</p>}
           </div>
           <div className="border-b border-line py-1.5">
-            <MenuLink href="/admin/settings" onClick={() => setOpen(false)} icon={<IconCog />}>
-              Settings
-            </MenuLink>
+            {canOpenAdminPage("/admin/settings", me?.role) && (
+              <MenuLink href="/admin/settings" onClick={() => setOpen(false)} icon={<IconCog />}>
+                Settings
+              </MenuLink>
+            )}
             <MenuLink href="/checkin" onClick={() => setOpen(false)} icon={<IconScan />}>
               Check-in scanner
             </MenuLink>

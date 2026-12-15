@@ -55,7 +55,7 @@ the booth card offer "Set where you are" / "Set it" instead.
 
 ## Assign a booth to an exhibitor
 
-In the admin: **Venue booths** (`/admin/booths`). Any admin can do it.
+In the admin: **Venue booths** (`/admin/booths`). Super admins only.
 
 1. Click the booth on the plan, or find it in the list (search by booth,
    company or room; filter Assigned or Free).

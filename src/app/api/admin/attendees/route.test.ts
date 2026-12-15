@@ -91,20 +91,11 @@ describe("changing a registration category", () => {
     expect((await patch({ id, role: "vip" })).status).toBe(404);
   });
 
-  it("leaves VIPs to super admins", async () => {
+  it.each(["vip", "speaker"])("doesn't let other admins change someone to %s", async (role) => {
     mocks.session.mockResolvedValue({ ...session, role: "admin" });
-    expect((await patch({ id, role: "vip", notify: true })).status).toBe(403);
+    expect((await patch({ id, role, notify: true })).status).toBe(403);
     expect(mocks.updates).toEqual([]);
-    // Taking VIP away: the guarded update matches nothing, and the row is a VIP.
-    mocks.update.mockResolvedValue({ data: null, error: null });
-    expect((await patch({ id, role: "delegate" })).status).toBe(403);
     expect(mocks.vip).not.toHaveBeenCalled();
-  });
-
-  it("lets other admins change other categories", async () => {
-    mocks.session.mockResolvedValue({ ...session, role: "admin" });
-    mocks.update.mockResolvedValue({ data: { ...attendee, role: "speaker" }, error: null });
-    expect((await patch({ id, role: "speaker" })).status).toBe(200);
   });
 
   it("is for signed-in admins only", async () => {

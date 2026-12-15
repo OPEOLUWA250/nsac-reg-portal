@@ -20,7 +20,7 @@ export const maxDuration = 300;
 //     replyTo, signedBy?, signerTitle?, copyToSender }
 // Reminds people who registered but haven't paid, with a link back to
 // payment at today's price (src/lib/server/payment-link.ts). Never sent on
-// its own from here: an admin previews it in the dashboard first.
+// its own from here: a super admin previews it in the dashboard first.
 //   preview: the email for ids[0] (in `language` when given).
 //   send:    one email per person, each in their language unless `language`
 //            is given (one person). Returns how each one went.
@@ -120,4 +120,4 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
     console.error(`Payment reminder ${action} failed: ${describeError(err)}`);
     return NextResponse.json({ error: action === "preview" ? "Couldn't draw the preview." : "The reminders didn't send. Try again." }, { status: 500 });
   }
-});
+}, { superAdmin: true });

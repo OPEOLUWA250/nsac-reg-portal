@@ -64,7 +64,8 @@ const EMPTY_FORM: RegisterForm = { fullName: "", email: "", role: "delegate", or
 
 export default function AdminDashboard() {
   const { apiCall, requestedAttendee, setRequestedAttendee, me } = useAdmin();
-  // Passports, deleting registrations and VIPs are for super admins only.
+  // Other admins see the list and can export it. Every action on it is for
+  // super admins only (the server refuses the rest too).
   const isSuper = me?.role === "super_admin";
   const [attendees, setAttendees] = useState<Attendee[] | null>(null);
   const [tickets, setTickets] = useState<Ticket[]>([]);
@@ -408,23 +409,25 @@ export default function AdminDashboard() {
                 { label: "Invitation letters", count: stats.letters, run: () => exportCsv((attendees ?? []).filter((a) => a.needs_invitation_letter), "invitation-letters") },
               ]}
             />
-            {stats.pending > 0 && (
+            {isSuper && stats.pending > 0 && (
               <Button variant="outline" onClick={() => setReminderFor((attendees ?? []).filter((a) => a.payment_status === "pending"))}>
                 Remind unpaid ({stats.pending})
               </Button>
             )}
-            <Button
-              variant="primary"
-              onClick={() => {
-                setWalkInOpen((o) => !o);
-                setRegisterDone("");
-                setRegisterError("");
-              }}
-              aria-expanded={walkInOpen}
-              aria-controls="walkin-panel"
-            >
-              {walkInOpen ? "Close walk-in form" : "Add walk-in"}
-            </Button>
+            {isSuper && (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setWalkInOpen((o) => !o);
+                  setRegisterDone("");
+                  setRegisterError("");
+                }}
+                aria-expanded={walkInOpen}
+                aria-controls="walkin-panel"
+              >
+                {walkInOpen ? "Close walk-in form" : "Add walk-in"}
+              </Button>
+            )}
           </>
         }
       />
@@ -454,7 +457,7 @@ export default function AdminDashboard() {
             </Field>
             <Field id="walkin-role" label="Role">
               <select id="walkin-role" className={inputClass()} value={form.role} onChange={(e) => updateForm("role", e.target.value)}>
-                {ATTENDEE_ROLES.filter((role) => isSuper || role !== "vip").map((role) => (
+                {ATTENDEE_ROLES.map((role) => (
                   <option key={role} value={role}>{roleLabel(role)}</option>
                 ))}
               </select>
@@ -558,8 +561,8 @@ export default function AdminDashboard() {
               ) : (
                 <EmptyState
                   title="No registrations yet"
-                  body="People who register on the form show up here within a few seconds. You can also add someone at the desk."
-                  action={<Button variant="outline" onClick={() => setWalkInOpen(true)}>Add walk-in</Button>}
+                  body={`People who register on the form show up here within a few seconds.${isSuper ? " You can also add someone at the desk." : ""}`}
+                  action={isSuper ? <Button variant="outline" onClick={() => setWalkInOpen(true)}>Add walk-in</Button> : undefined}
                 />
               )
             ) : (
@@ -585,12 +588,12 @@ export default function AdminDashboard() {
                         <StatusPill checkedIn={a.checked_in} />
                         {a.role !== "delegate" && <RolePill role={a.role} />}
                         <PassportTag a={a} onOpen={isSuper ? () => handleViewPassport(a.id) : undefined} />
-                        <LetterTag a={a} onOpen={() => setLetterFor(a)} />
+                        <LetterTag a={a} onOpen={isSuper ? () => setLetterFor(a) : undefined} />
                       </div>
                       <p className="text-sm text-ink-3">
                         {[ticketName(a.ticket_type), money(a.amount_cents, a.currency), relativeTime(a.created_at)].filter(Boolean).join(" · ")}
                       </p>
-                      <RowActions a={a} busy={!!rowBusy[a.id]} message={rowMessage[a.id]} onToggle={() => handleToggleCheckIn(a.id, !a.checked_in)} onDetails={() => setSelectedId(a.id)} />
+                      <RowActions a={a} busy={!!rowBusy[a.id]} message={rowMessage[a.id]} onToggle={isSuper ? () => handleToggleCheckIn(a.id, !a.checked_in) : undefined} onDetails={() => setSelectedId(a.id)} />
                     </li>
                   ))}
                 </ul>
@@ -645,7 +648,7 @@ export default function AdminDashboard() {
                               <ReminderTag a={a} />
                               {a.role !== "delegate" && <RolePill role={a.role} />}
                               <PassportTag a={a} onOpen={isSuper ? () => handleViewPassport(a.id) : undefined} />
-                              <LetterTag a={a} onOpen={() => setLetterFor(a)} />
+                              <LetterTag a={a} onOpen={isSuper ? () => setLetterFor(a) : undefined} />
                             </div>
                             <div className="mt-1 text-ink-3">
                               {[ticketName(a.ticket_type), money(a.amount_cents, a.currency)].filter(Boolean).join(" · ") || "No ticket"}
@@ -658,7 +661,7 @@ export default function AdminDashboard() {
                             <StatusPill checkedIn={a.checked_in} />
                           </td>
                           <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                            <RowActions a={a} busy={!!rowBusy[a.id]} message={rowMessage[a.id]} onToggle={() => handleToggleCheckIn(a.id, !a.checked_in)} onDetails={() => setSelectedId(a.id)} align="end" />
+                            <RowActions a={a} busy={!!rowBusy[a.id]} message={rowMessage[a.id]} onToggle={isSuper ? () => handleToggleCheckIn(a.id, !a.checked_in) : undefined} onDetails={() => setSelectedId(a.id)} align="end" />
                           </td>
                         </tr>
                       ))}
@@ -694,21 +697,26 @@ export default function AdminDashboard() {
           busy={Boolean(rowBusy[selected.id])}
           message={rowMessage[selected.id] ?? ""}
           onClose={() => setSelectedId(null)}
-          onResend={() => handleResend(selected.id)}
-          onResendReceipt={() => handleResendReceipt(selected.id)}
-          onRemind={() => setReminderFor([selected])}
-          onToggleCheckIn={() => handleToggleCheckIn(selected.id, !selected.checked_in)}
-          onChangeRole={(role, notify) => handleChangeRole(selected, role, notify)}
-          canManageVip={isSuper}
-          onPassport={isSuper ? () => handleViewPassport(selected.id) : undefined}
-          onDelete={isSuper ? () => setDeleteTarget(selected) : undefined}
-          onLetter={() => setLetterFor(selected)}
+          actions={
+            isSuper
+              ? {
+                  onResend: () => handleResend(selected.id),
+                  onResendReceipt: () => handleResendReceipt(selected.id),
+                  onRemind: () => setReminderFor([selected]),
+                  onToggleCheckIn: () => handleToggleCheckIn(selected.id, !selected.checked_in),
+                  onChangeRole: (role, notify) => handleChangeRole(selected, role, notify),
+                  onPassport: () => handleViewPassport(selected.id),
+                  onDelete: () => setDeleteTarget(selected),
+                  onLetter: () => setLetterFor(selected),
+                }
+              : null
+          }
         />
       )}
       {letterFor && (
         <InvitationLetterDialog
           attendee={letterFor}
-          onPassport={isSuper && letterFor.passport_path ? () => handleViewPassport(letterFor.id) : undefined}
+          onPassport={letterFor.passport_path ? () => handleViewPassport(letterFor.id) : undefined}
           onClose={() => setLetterFor(null)}
           onSent={(updated, message) => {
             if (updated) setAttendees((prev) => (prev ? prev.map((x) => (x.id === updated.id ? updated : x)) : prev));
@@ -758,8 +766,9 @@ function PassportTag({ a, onOpen }: { a: Attendee; onOpen?: () => void }) {
 
 // For people who asked for an invitation letter: "Send email" opens the
 // letter's preview (nothing is sent until the admin sends it there). Once
-// sent, "Letter sent" reopens it to send again.
-function LetterTag({ a, onOpen }: { a: Attendee; onOpen: () => void }) {
+// sent, "Letter sent" reopens it to send again. Without onOpen (admins who
+// can't send letters) it only says where the letter stands.
+function LetterTag({ a, onOpen }: { a: Attendee; onOpen?: () => void }) {
   if (!a.needs_invitation_letter) return null;
   if (!hasValidTicket(a)) {
     return (
@@ -769,6 +778,7 @@ function LetterTag({ a, onOpen }: { a: Attendee; onOpen: () => void }) {
     );
   }
   const sent = !!a.invitation_letter_sent_at;
+  if (!onOpen) return <Chip dot={sent ? "var(--color-success)" : "var(--color-gold)"}>{sent ? "Letter sent" : "Letter needed"}</Chip>;
   return (
     <button
       type="button"
@@ -806,16 +816,19 @@ function RowActions({
   a: Attendee;
   busy: boolean;
   message?: string;
-  onToggle: () => void;
+  /** Checks them in or undoes it. Omitted for admins who can't. */
+  onToggle?: () => void;
   onDetails: () => void;
   align?: "start" | "end";
 }) {
   return (
     <div className={cx("space-y-1", align === "end" && "text-right")}>
       <div className={cx("flex gap-2 whitespace-nowrap", align === "end" && "justify-end")}>
-        <Button variant="outline" size="sm" loading={busy} onClick={onToggle} aria-label={`${a.checked_in ? "Undo check-in for" : "Check in"} ${a.full_name}`}>
-          {a.checked_in ? "Undo check-in" : "Check in"}
-        </Button>
+        {onToggle && (
+          <Button variant="outline" size="sm" loading={busy} onClick={onToggle} aria-label={`${a.checked_in ? "Undo check-in for" : "Check in"} ${a.full_name}`}>
+            {a.checked_in ? "Undo check-in" : "Check in"}
+          </Button>
+        )}
         <Button variant="secondary" size="sm" onClick={onDetails} aria-label={`Details for ${a.full_name}`}>
           Details
         </Button>

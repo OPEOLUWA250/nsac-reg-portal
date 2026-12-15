@@ -125,3 +125,17 @@ it("clears the session itself when Supabase can't sign out", async () => {
   const login = await proxy(new NextRequest("https://example.com/admin/login", { headers: { cookie } }));
   expect(login.status).toBe(200);
 });
+
+it("keeps ordinary admins to the pages they may see", async () => {
+  mocks.role.mockResolvedValue("admin");
+  mocks.getUser.mockResolvedValue({ data: { user: { app_metadata: {} } } });
+  for (const path of ["/admin", "/admin/media-accreditation", "/admin/reset-password", "/checkin"]) {
+    expect((await proxy(signedIn(path))).status).toBe(200);
+  }
+  const closed = ["tickets", "promo-codes", "student-codes", "booths", "analytics", "activity", "admins", "settings", "venue-stickers", "a-page-added-later"];
+  for (const page of closed) {
+    expect((await proxy(signedIn(`/admin/${page}`))).headers.get("location")).toBe("https://example.com/admin");
+  }
+  mocks.role.mockResolvedValue("super_admin");
+  for (const page of closed) expect((await proxy(signedIn(`/admin/${page}`))).status).toBe(200);
+});

@@ -30,11 +30,10 @@ interface Application {
   professional_address: string;
   city: string;
   country: string;
-  press_card_path: string;
   residence_country: string;
   nationality: string;
-  passport_number: string;
-  passport_path: string;
+  /** Super admins only. */
+  passport_number?: string;
   attended_before: boolean;
   attendance_year: string | null;
   covered_space_industry: boolean;
@@ -67,6 +66,8 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
 
 export default function MediaAccreditationPanel() {
   const { apiCall, me } = useAdmin();
+  // Other admins see the applications, without the documents, and can't review them.
+  const isSuper = me?.role === "super_admin";
   const { notify, popup } = usePopup();
   const [applications, setApplications] = useState<Application[] | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -132,10 +133,10 @@ export default function MediaAccreditationPanel() {
       <PageHeader
         eyebrow="Applications"
         title="Media accreditation"
-        description="Review press applications and their supporting documents. Only super admins can access these records."
+        description={isSuper ? "Review press applications and their supporting documents." : "Press applications and where each one stands. Super admins review them."}
         actions={
           <div className="flex items-center gap-2">
-            {me?.role === "super_admin" && (
+            {isSuper && (
               <ButtonAnchor href="/api/admin/media-accreditation/export" variant="primary">
                 <IconDownload /> Download Excel
               </ButtonAnchor>
@@ -195,20 +196,29 @@ export default function MediaAccreditationPanel() {
                   <a className="text-sm font-semibold text-blue underline underline-offset-2" href={`mailto:${app.email}`}>{app.email}</a>
                   <p className="text-xs text-ink-3">Submitted {date(app.created_at)}</p>
                 </div>
-                <Field id={`status-${app.id}`} label="Review status">
-                  <select
-                    id={`status-${app.id}`}
-                    value={app.status}
-                    disabled={busyId === app.id}
-                    onChange={(event) => void changeStatus(app, event.target.value as ReviewStatus)}
-                    className={inputClass(false, "min-w-48")}
-                    aria-label={`Review status for ${app.name}`}
-                  >
-                    {Object.entries(STATUS_LABEL).map(([value, label]) => (
-                      <option key={value} value={value}>{label}</option>
-                    ))}
-                  </select>
-                </Field>
+                {!isSuper && (
+                  <dl>
+                    <Detail label="Review status">
+                      <span className="font-semibold">{STATUS_LABEL[app.status]}</span>
+                    </Detail>
+                  </dl>
+                )}
+                {isSuper && (
+                  <Field id={`status-${app.id}`} label="Review status">
+                    <select
+                      id={`status-${app.id}`}
+                      value={app.status}
+                      disabled={busyId === app.id}
+                      onChange={(event) => void changeStatus(app, event.target.value as ReviewStatus)}
+                      className={inputClass(false, "min-w-48")}
+                      aria-label={`Review status for ${app.name}`}
+                    >
+                      {Object.entries(STATUS_LABEL).map(([value, label]) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
               </div>
 
               <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -219,7 +229,7 @@ export default function MediaAccreditationPanel() {
                 <Detail label="City and country">{[app.city, app.country].join(", ")}</Detail>
                 <Detail label="Country of residence">{app.residence_country}</Detail>
                 <Detail label="Nationality">{app.nationality}</Detail>
-                <Detail label="Passport number">{app.passport_number}</Detail>
+                {isSuper && <Detail label="Passport number">{app.passport_number}</Detail>}
                 <Detail label="Attended before">{yesNo(app.attended_before)}</Detail>
                 {app.attended_before && <Detail label="Attendance year">{app.attendance_year}</Detail>}
                 <Detail label="Covered African space industry">{yesNo(app.covered_space_industry)}</Detail>
@@ -235,26 +245,28 @@ export default function MediaAccreditationPanel() {
                 <Detail label="Plans to interview">{yesNo(app.plans_to_interview)}</Detail>
               </dl>
 
-              <div className="flex flex-wrap gap-2 border-t border-line pt-4">
-                <ButtonAnchor
-                  href={`/api/admin/media-accreditation/document?id=${encodeURIComponent(app.id)}&type=press-card`}
-                  target="_blank"
-                  rel="noreferrer"
-                  variant="outline"
-                  size="sm"
-                >
-                  Download press card
-                </ButtonAnchor>
-                <ButtonAnchor
-                  href={`/api/admin/media-accreditation/document?id=${encodeURIComponent(app.id)}&type=passport`}
-                  target="_blank"
-                  rel="noreferrer"
-                  variant="outline"
-                  size="sm"
-                >
-                  Download passport
-                </ButtonAnchor>
-              </div>
+              {isSuper && (
+                <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+                  <ButtonAnchor
+                    href={`/api/admin/media-accreditation/document?id=${encodeURIComponent(app.id)}&type=press-card`}
+                    target="_blank"
+                    rel="noreferrer"
+                    variant="outline"
+                    size="sm"
+                  >
+                    Download press card
+                  </ButtonAnchor>
+                  <ButtonAnchor
+                    href={`/api/admin/media-accreditation/document?id=${encodeURIComponent(app.id)}&type=passport`}
+                    target="_blank"
+                    rel="noreferrer"
+                    variant="outline"
+                    size="sm"
+                  >
+                    Download passport
+                  </ButtonAnchor>
+                </div>
+              )}
             </Card>
           ))}
         </div>

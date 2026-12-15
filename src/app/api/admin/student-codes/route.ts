@@ -20,7 +20,7 @@ import { logActivity } from "@/lib/server/activity-log";
 export const runtime = "nodejs";
 
 // /admin/student-codes: list (GET), create (POST), cancel or email (PATCH).
-// Any admin: checking student IDs that arrive at info@ is day-to-day work.
+// Super admins only.
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const NOT_SET_UP = "Student codes aren't set up yet: run the student codes setup script in the Supabase SQL Editor.";
@@ -62,7 +62,7 @@ export const GET = adminRoute(async () => {
     if (isMissingTable(err as { code?: string })) return NextResponse.json({ error: NOT_SET_UP }, { status: 503 });
     return NextResponse.json({ error: "Couldn't load the student codes. Try again." }, { status: 500 });
   }
-});
+}, { superAdmin: true });
 
 // Body: { name, email, expiresAt (ISO), language: "en" | "fr", send: boolean }
 export const POST = adminRoute(async (req: NextRequest, _context, session) => {
@@ -103,7 +103,7 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
     req
   );
   return NextResponse.json({ code: saved, emailError });
-});
+}, { superAdmin: true });
 
 // Body: { id, action: "cancel" | "email" } (emails go in the code's own language)
 export const PATCH = adminRoute(async (req: NextRequest, _context, session) => {
@@ -139,4 +139,4 @@ export const PATCH = adminRoute(async (req: NextRequest, _context, session) => {
     console.error(`Update student code failed: ${describeError(err)}`);
     return NextResponse.json({ error: "Couldn't update the code. Try again." }, { status: 500 });
   }
-});
+}, { superAdmin: true });

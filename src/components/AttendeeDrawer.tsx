@@ -17,31 +17,12 @@ import { roleLabel } from "@/lib/role-style";
 import { ATTENDEE_ROLES, hasReceipt, hasValidTicket, type Attendee } from "@/lib/types";
 
 // Slide-over with everything we know about one registrant, plus the
-// actions staff need (resend QR or receipt, check in, passport, Stripe).
+// actions super admins have (resend QR or receipt, check in, passport,
+// category, letter, delete). Other admins see the details only.
 
 const CLOSE_MS = 200;
 
-export default function AttendeeDrawer({
-  attendee,
-  ticketName,
-  busy,
-  message,
-  onClose,
-  onResend,
-  onResendReceipt,
-  onRemind,
-  onToggleCheckIn,
-  onChangeRole,
-  canManageVip,
-  onPassport,
-  onDelete,
-  onLetter,
-}: {
-  attendee: Attendee;
-  ticketName: string;
-  busy: boolean;
-  message: string;
-  onClose: () => void;
+export interface AttendeeActions {
   onResend: () => void;
   /** Emails their payment receipt again (only offered when they paid). */
   onResendReceipt: () => void;
@@ -50,14 +31,28 @@ export default function AttendeeDrawer({
   onToggleCheckIn: () => void;
   /** Changes their category; `notify` emails them the new one. */
   onChangeRole: (role: string, notify: boolean) => void;
-  /** Making someone a VIP, or removing it, is for super admins only. */
-  canManageVip: boolean;
-  /** Omitted for admins who may not open passports (super admins only). */
-  onPassport?: () => void;
-  /** Deletes this registration (asks for confirmation first). Super admins only. */
-  onDelete?: () => void;
+  onPassport: () => void;
+  /** Deletes this registration (asks for confirmation first). */
+  onDelete: () => void;
   /** Opens the invitation letter preview (it's sent from there). */
   onLetter: () => void;
+}
+
+export default function AttendeeDrawer({
+  attendee,
+  ticketName,
+  busy,
+  message,
+  onClose,
+  actions,
+}: {
+  attendee: Attendee;
+  ticketName: string;
+  busy: boolean;
+  message: string;
+  onClose: () => void;
+  /** Null for admins who can only look (super admins get these). */
+  actions: AttendeeActions | null;
 }) {
   const [closing, setClosing] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -165,21 +160,25 @@ export default function AttendeeDrawer({
             )}
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button variant="on-dark" size="sm" onClick={onToggleCheckIn} loading={busy}>
-              {a.checked_in ? "Undo check-in" : "Mark checked in"}
-            </Button>
-            <Button variant="on-dark" size="sm" onClick={onResend} disabled={busy}>
-              Resend QR email
-            </Button>
-            {hasReceipt(a) && (
-              <Button variant="on-dark" size="sm" onClick={onResendReceipt} disabled={busy}>
-                Resend receipt
-              </Button>
-            )}
-            {a.passport_path && onPassport && (
-              <Button variant="on-dark" size="sm" onClick={onPassport} disabled={busy}>
-                View passport
-              </Button>
+            {actions && (
+              <>
+                <Button variant="on-dark" size="sm" onClick={actions.onToggleCheckIn} loading={busy}>
+                  {a.checked_in ? "Undo check-in" : "Mark checked in"}
+                </Button>
+                <Button variant="on-dark" size="sm" onClick={actions.onResend} disabled={busy}>
+                  Resend QR email
+                </Button>
+                {hasReceipt(a) && (
+                  <Button variant="on-dark" size="sm" onClick={actions.onResendReceipt} disabled={busy}>
+                    Resend receipt
+                  </Button>
+                )}
+                {a.passport_path && (
+                  <Button variant="on-dark" size="sm" onClick={actions.onPassport} disabled={busy}>
+                    View passport
+                  </Button>
+                )}
+              </>
             )}
             <Button variant="on-dark" size="sm" onClick={copyEmail}>
               {copied ? "Email copied" : "Copy email"}
@@ -193,9 +192,9 @@ export default function AttendeeDrawer({
         </div>
 
         <div className="space-y-4 p-5 sm:p-6">
-          {a.payment_status === "pending" && <PaymentReminderBox attendee={a} busy={busy} onRemind={onRemind} />}
+          {a.payment_status === "pending" && <PaymentReminderBox attendee={a} busy={busy} onRemind={actions?.onRemind} />}
 
-          <RoleEditor key={`${a.id}:${a.role}`} attendee={a} busy={busy} onChangeRole={onChangeRole} canManageVip={canManageVip} />
+          {actions && <RoleEditor key={`${a.id}:${a.role}`} attendee={a} busy={busy} onChangeRole={actions.onChangeRole} />}
 
           <Section title="Contact">
             <Row label="Email" value={<a className={linkClass} href={`mailto:${a.email}`}>{a.email}</a>} />
@@ -225,9 +224,11 @@ export default function AttendeeDrawer({
                         : `Needed${a.passport_path ? ", passport uploaded" : ", no passport yet"}`}
                     </span>
                     {hasValidTicket(a) ? (
-                      <Button variant={a.invitation_letter_sent_at ? "outline" : "primary"} size="sm" onClick={onLetter} disabled={busy}>
-                        {a.invitation_letter_sent_at ? "Send again" : "Send email"}
-                      </Button>
+                      actions && (
+                        <Button variant={a.invitation_letter_sent_at ? "outline" : "primary"} size="sm" onClick={actions.onLetter} disabled={busy}>
+                          {a.invitation_letter_sent_at ? "Send again" : "Send email"}
+                        </Button>
+                      )
                     ) : (
                       <span className="text-ink-3">Can be sent once they pay.</span>
                     )}
@@ -241,7 +242,7 @@ export default function AttendeeDrawer({
               label="Passport"
               value={
                 a.passport_path ? (
-                  onPassport ? "Uploaded, shown below" : "Uploaded. Super admins can view it."
+                  actions ? "Uploaded, shown below" : "Uploaded. Super admins can view it."
                 ) : (
                   <span className="font-semibold">Not uploaded</span>
                 )
@@ -250,7 +251,7 @@ export default function AttendeeDrawer({
             <Row label="Food allergies" value={a.food_allergies} />
           </Section>
 
-          {a.passport_path && onPassport && <PassportPreview key={a.id} attendeeId={a.id} name={a.full_name} onOpen={onPassport} />}
+          {a.passport_path && actions && <PassportPreview key={a.id} attendeeId={a.id} name={a.full_name} onOpen={actions.onPassport} />}
 
           <Section title="Ticket and payment">
             <Row label="Ticket" value={ticketName || null} />
@@ -313,14 +314,14 @@ export default function AttendeeDrawer({
             <Row label="Jotform submission" value={a.jotform_submission_id} />
           </Section>
 
-          {onDelete && (
+          {actions && (
             <section className="space-y-3 rounded-lg border border-danger bg-surface p-5">
               <h3 className="font-semibold text-danger">Delete this registration</h3>
               <p className="text-sm text-ink-2">
                 Removes {a.full_name} and their passport file for good. Their ticket and QR code stop working. A payment
                 isn&apos;t refunded: do that in Stripe.
               </p>
-              <Button variant="danger" size="sm" onClick={onDelete} disabled={busy}>
+              <Button variant="danger" size="sm" onClick={actions.onDelete} disabled={busy}>
                 Delete registration
               </Button>
             </section>
@@ -353,7 +354,7 @@ export function Avatar({ name, large = false }: { name: string; large?: boolean 
 
 // Someone who filled in the form but didn't finish paying: when they were
 // last reminded, and the button that opens the reminder (sent from there).
-function PaymentReminderBox({ attendee: a, busy, onRemind }: { attendee: Attendee; busy: boolean; onRemind: () => void }) {
+function PaymentReminderBox({ attendee: a, busy, onRemind }: { attendee: Attendee; busy: boolean; onRemind?: () => void }) {
   const by = a.payment_reminder_sent_by === AUTOMATIC_SENDER ? "automatically" : a.payment_reminder_sent_by ? `by ${a.payment_reminder_sent_by}` : "";
   const count = a.payment_reminder_count ?? 0;
   return (
@@ -374,26 +375,26 @@ function PaymentReminderBox({ attendee: a, busy, onRemind }: { attendee: Attende
           )}
         </p>
       </div>
-      <Button variant="primary" size="sm" onClick={onRemind} disabled={busy}>
-        {a.payment_reminder_sent_at ? "Send another reminder" : "Send payment reminder"}
-      </Button>
+      {onRemind && (
+        <Button variant="primary" size="sm" onClick={onRemind} disabled={busy}>
+          {a.payment_reminder_sent_at ? "Send another reminder" : "Send payment reminder"}
+        </Button>
+      )}
     </section>
   );
 }
 
 // Speaker and VIP aren't on the registration form: people register as
-// Delegate, Media or Exhibitor, and an admin sets the right category here
+// Delegate, Media or Exhibitor, and a super admin sets the right category here
 // (with an email to tell them).
 function RoleEditor({
   attendee: a,
   busy,
   onChangeRole,
-  canManageVip,
 }: {
   attendee: Attendee;
   busy: boolean;
   onChangeRole: (role: string, notify: boolean) => void;
-  canManageVip: boolean;
 }) {
   const [role, setRole] = useState(a.role);
   const [notify, setNotify] = useState(true);
@@ -402,27 +403,14 @@ function RoleEditor({
   const canEmail = hasValidTicket(a);
   const firstName = a.full_name.trim().split(/\s+/)[0] || a.full_name;
   // Older rows may hold a category that's no longer in the list.
-  const all: readonly string[] = (ATTENDEE_ROLES as readonly string[]).includes(a.role) ? ATTENDEE_ROLES : [a.role, ...ATTENDEE_ROLES];
-  const options = canManageVip ? all : all.filter((r) => r !== "vip");
-
-  // Other admins can't change a VIP's category (the server refuses it too).
-  if (a.role === "vip" && !canManageVip) {
-    return (
-      <section className="space-y-1 rounded-lg border border-line bg-surface p-5">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-3">Registration category</h3>
-        <p className="text-sm text-ink">VIP. Only super admins can change this.</p>
-      </section>
-    );
-  }
+  const options: readonly string[] = (ATTENDEE_ROLES as readonly string[]).includes(a.role) ? ATTENDEE_ROLES : [a.role, ...ATTENDEE_ROLES];
 
   return (
     <section className="space-y-3 rounded-lg border border-line bg-surface p-5">
       <div className="space-y-1">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-3">Registration category</h3>
         <p className="text-sm text-ink-3">
-          {canManageVip
-            ? "Speaker and VIP aren't on the registration form. Set them here; their badge will show it."
-            : "Speaker and VIP aren't on the registration form. Set Speaker here; ask a super admin to make someone a VIP."}
+          Speaker and VIP aren&apos;t on the registration form. Set them here; their badge will show it.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">

@@ -40,10 +40,12 @@ it("doesn't let other admins change who gets registrants' details", async () => 
   expect(mocks.update).not.toHaveBeenCalled();
 });
 
-it("still lets other admins open and close registration", async () => {
+it("lets only super admins open and close registration", async () => {
   mocks.session.mockResolvedValue(admin);
-  const response = await post({ registrationOpen: false });
-  expect(response.status).toBe(200);
+  expect((await post({ registrationOpen: false })).status).toBe(403);
+  expect(mocks.update).not.toHaveBeenCalled();
+  mocks.session.mockResolvedValue(superAdmin);
+  expect((await post({ registrationOpen: false })).status).toBe(200);
   expect(mocks.update).toHaveBeenCalledWith({ registrationOpen: false, alertEmails: undefined });
 });
 

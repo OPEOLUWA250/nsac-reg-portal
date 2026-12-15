@@ -56,10 +56,10 @@ export const GET = adminRoute(async (req: NextRequest) => {
     // Always emailed too, from the server setting (read-only on the page).
     alertEmailsFromEnv: parseAdminEmails(process.env.ADMIN_NOTIFY_EMAILS),
   });
-});
+}, { superAdmin: true });
 
 // Body: { registrationOpen?: boolean, alertEmails?: string[] }
-// The alert list holds who gets registrants' details by email: super admins only.
+// Super admins only.
 export const POST = adminRoute(async (req: NextRequest, _context: unknown, session) => {
   let body: { registrationOpen?: unknown; alertEmails?: unknown; autoReminders?: unknown };
   try {
@@ -138,4 +138,4 @@ export const POST = adminRoute(async (req: NextRequest, _context: unknown, sessi
       { status: 500 }
     );
   }
-});
+}, { superAdmin: true });

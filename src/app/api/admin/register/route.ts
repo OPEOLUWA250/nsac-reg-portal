@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 
 // On-site walk-in registration, for attendees who show up without having
 // registered online. Creates the attendee record and emails their QR code
-// immediately, same as the public form does.
+// immediately, same as the public form does. Super admins only.
 export const POST = adminRoute(async (req: NextRequest, _context, session) => {
   const body = await req.json();
   const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
@@ -77,4 +77,4 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
   );
   // Attendee is created even if the email failed — admin can hit Resend.
   return NextResponse.json({ ok: true, attendee: outcome.attendee, emailSent });
-});
+}, { superAdmin: true });
