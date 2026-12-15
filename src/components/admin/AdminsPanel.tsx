@@ -4,8 +4,6 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { AdminPage, Alert, Button, Card, Chip, EmptyState, ErrorState, Field, inputClass, LoadingLabel, PageHeader, Skeleton } from "@/components/ui";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { usePopup } from "@/components/Popup";
-import PasswordInput from "@/components/admin/PasswordInput";
-import { ADMIN_PASSWORD_MIN } from "@/lib/admin-password";
 import { relativeTime } from "@/lib/admin-format";
 
 // /admin/admins (super admins only): who can sign in to the admin, plus how
@@ -18,6 +16,8 @@ interface Account {
   hasAccount: boolean;
   lastSignInAt: string | null;
   mustChangePassword: boolean;
+  /** Their invitation email, until they set a password. */
+  invitation: "sent" | "expired" | null;
 }
 interface Owner extends Account {
   email: string;
@@ -218,10 +218,12 @@ export default function AdminsPanel() {
 
       {!data.missingTable && (
         <AddAdmin
-          onAdded={async (email, password) => {
+          onAdded={async (email, password, emailed) => {
             await load();
             setActionError("");
-            setNotice(<TempPasswordNotice email={email} password={password} added />);
+            setNotice(
+              emailed ? `${email} was added. We emailed them a link to set their password.` : <TempPasswordNotice email={email} password={password} added />
+            );
           }}
         />
       )}
@@ -249,11 +251,11 @@ function PersonInfo({ email, you, account }: { email: string; you: boolean; acco
       </p>
       <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
         {!account.hasAccount ? (
-          <Chip dot="bg-danger">No sign-in account yet</Chip>
+          <Chip dot="var(--color-danger)">No sign-in account yet</Chip>
         ) : (
           <span>{account.lastSignInAt ? `Last signed in ${relativeTime(account.lastSignInAt)}` : "Hasn't signed in yet"}</span>
         )}
-        {account.mustChangePassword && <Chip dot="bg-gold">Temporary password</Chip>}
+        {account.mustChangePassword && <Chip dot="var(--color-gold)">{account.invitation ? `Invitation ${account.invitation}` : "Temporary password"}</Chip>}
       </div>
     </div>
   );
@@ -263,7 +265,7 @@ function TempPasswordNotice({ email, password, added = false }: { email: string;
   return (
     <div className="space-y-1">
       <p>
-        {added ? `${email} was added.` : `${email} has a new temporary password.`} Send it to them privately (not in the
+        {added ? `${email} was added, but the invitation email didn't send. Here is a temporary password instead.` : `${email} has a new temporary password.`} Send it to them privately (not in the
         same message as the address), then they set their own when they sign in:
       </p>
       <p className="font-mono text-base font-semibold text-ink [overflow-wrap:anywhere]">{password}</p>
@@ -272,11 +274,10 @@ function TempPasswordNotice({ email, password, added = false }: { email: string;
   );
 }
 
-function AddAdmin({ onAdded }: { onAdded: (email: string, password: string) => Promise<void> }) {
+function AddAdmin({ onAdded }: { onAdded: (email: string, password: string, emailed: boolean) => Promise<void> }) {
   const { apiCall } = useAdmin();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("admin");
-  const [password, setPassword] = useState(temporaryPassword);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -287,12 +288,13 @@ function AddAdmin({ onAdded }: { onAdded: (email: string, password: string) => P
     setErrors({});
     setError("");
     try {
-      await apiCall("/api/admin/admins", { method: "POST", body: JSON.stringify({ email, role, password }) });
-      const added = { email: email.trim().toLowerCase(), password };
+      // Only shown if the invitation email can't be sent.
+      const password = temporaryPassword();
+      const { emailed } = await apiCall("/api/admin/admins", { method: "POST", body: JSON.stringify({ email, role, password }) });
+      const added = email.trim().toLowerCase();
       setEmail("");
       setRole("admin");
-      setPassword(temporaryPassword());
-      await onAdded(added.email, added.password);
+      await onAdded(added, password, emailed === true);
     } catch (err) {
       const body = (err as { body?: { fields?: Record<string, string> } }).body;
       if (body?.fields) setErrors(body.fields);
@@ -306,7 +308,7 @@ function AddAdmin({ onAdded }: { onAdded: (email: string, password: string) => P
     <Card className="p-5 sm:p-6">
       <h2 className="font-display text-xl font-bold text-blue">Add an admin</h2>
       <p className="mt-1 text-sm text-ink-2">
-        They get a temporary password to sign in with at /admin/login, and must choose their own straight away.
+        We&apos;ll email them a link to set their own password. It works once, for 7 days.
       </p>
       {error && <Alert tone="error" className="mt-4">{error}</Alert>}
       <form onSubmit={submit} noValidate className="mt-5 grid gap-5 sm:grid-cols-2">
@@ -330,30 +332,6 @@ function AddAdmin({ onAdded }: { onAdded: (email: string, password: string) => P
             <option value="super_admin">Super admin</option>
           </select>
         </Field>
-        <div className="sm:col-span-2">
-          <Field
-            id="new-admin-password"
-            label="Temporary password"
-            hint={`At least ${ADMIN_PASSWORD_MIN} characters. One is made for you; you can change it.`}
-            error={errors.password}
-          >
-            <div className="flex gap-2">
-              <div className="min-w-0 flex-1">
-                <PasswordInput
-                  id="new-admin-password"
-                  autoComplete="new-password"
-                  invalid={Boolean(errors.password)}
-                  aria-describedby={["new-admin-password-hint", errors.password ? "new-admin-password-error" : ""].filter(Boolean).join(" ")}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </div>
-              <Button variant="outline" onClick={() => setPassword(temporaryPassword())} className="min-h-12 shrink-0">
-                New one
-              </Button>
-            </div>
-          </Field>
-        </div>
         <div className="sm:col-span-2">
           <Button type="submit" variant="primary" loading={busy}>
             Add admin

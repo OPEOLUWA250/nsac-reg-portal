@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { adminAuthClient, getAdminSession } from "@/lib/server/admin-auth";
 import { passwordProblem } from "@/lib/admin-password";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { NO_INVITATION } from "@/lib/server/admin-invitation";
 import { logActivity } from "@/lib/server/activity-log";
 
 export const runtime = "nodejs";
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
 
   if (session.mustChangePassword) {
     const { error: flagError } = await supabaseAdmin().auth.admin.updateUserById(session.user.id, {
-      app_metadata: { must_change_password: false },
+      app_metadata: { must_change_password: false, ...NO_INVITATION },
     });
     if (flagError) {
       console.error(`Couldn't clear must_change_password for ${session.email}: ${flagError.message}`);

@@ -12,6 +12,7 @@ import {
 
 // Protects admin and scanner pages. API routes check sign-in themselves
 // (adminRoute in src/lib/server/admin-auth.ts).
+//   - /admin/welcome is open: a new admin's invitation link says who they are
 //   - not an admin           -> /admin/login?next=<where they were going>
 //   - inactive too long      -> signed out, then as above (src/lib/server/admin-idle.ts)
 //   - temporary password     -> /admin/reset-password
@@ -22,8 +23,11 @@ import {
 
 const LOGIN = "/admin/login";
 const RESET = "/admin/reset-password";
+const WELCOME = "/admin/welcome";
 
 export async function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname === WELCOME) return NextResponse.next({ request });
+
   let response = NextResponse.next({ request });
   const config = supabaseAuthConfig();
   let user: User | null = null;

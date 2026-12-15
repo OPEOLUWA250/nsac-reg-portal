@@ -139,3 +139,11 @@ it("keeps ordinary admins to the pages they may see", async () => {
   mocks.role.mockResolvedValue("super_admin");
   for (const page of closed) expect((await proxy(signedIn(`/admin/${page}`))).status).toBe(200);
 });
+
+it("opens the invitation page to people who aren't signed in, or already are", async () => {
+  expect((await proxy(new NextRequest("https://example.com/admin/welcome?id=1&token=2"))).status).toBe(200);
+  mocks.role.mockResolvedValue("admin");
+  mocks.getUser.mockResolvedValue({ data: { user: { app_metadata: { must_change_password: true } } } });
+  expect((await proxy(signedIn("/admin/welcome?id=1&token=2"))).status).toBe(200);
+  expect((await proxy(new NextRequest("https://example.com/admin/welcome/other"))).status).toBe(307);
+});

@@ -39,8 +39,8 @@ Jotform form is closed.
    that remove a ticket from the form automatically, end sale now,
    hide/show, delete unused tickets), **Settings** (`/admin/settings`:
    open/close registration, status of payments, email and security) and
-   **Admins** (`/admin/admins`, super admins only: add admins with a
-   temporary password, change roles, remove them). Ordinary admins only see
+   **Admins** (`/admin/admins`, super admins only: add admins, who get an
+   invitation email, change roles, remove them). Ordinary admins only see
    the Dashboard (the list, details and CSV export, with no buttons that
    change anything) and Media accreditation submissions (without passport
    numbers or documents), and can use the scanner; everything else is for
@@ -299,8 +299,10 @@ Sponsor).
   sends anyone who isn't an admin from `/admin/*` to `/admin/login`, and
   every `/api/admin/*` route is wrapped in `adminRoute()`
   (`src/lib/server/admin-auth.ts`). Owners are the `ADMIN_EMAILS`; other
-  admins are rows in `admin_users`. A new admin gets a temporary password
-  and must set their own on first sign-in. Forgot password sends a link
+  admins are rows in `admin_users`. A new admin is emailed a link
+  (`/admin/welcome`, once, 7 days) to set their own password; if the email
+  can't be sent, the page shows a temporary password to pass on instead.
+  "New password" gives a temporary password and emails nothing. Forgot password sends a link
   to `/api/auth/callback`: add `https://your-domain.com/api/auth/callback`
   under Supabase → Authentication → URL Configuration → Redirect URLs.
   To create the first owner's account: Supabase → Authentication → Users

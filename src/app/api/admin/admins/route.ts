@@ -7,6 +7,10 @@ import { passwordProblem } from "@/lib/admin-password";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { describeError } from "@/lib/describe-error";
 import { logActivity } from "@/lib/server/activity-log";
+import { invitationState, invitationUrl, newInvitation, NO_INVITATION } from "@/lib/server/admin-invitation";
+import { linkBaseUrl } from "@/lib/server/payment-link";
+import { sendAdminInvitationEmail } from "@/lib/email";
+import { brandLogoPng } from "@/lib/ticket-image";
 
 const ROLE_NAME: Record<AdminRole, string> = { admin: "Admin", super_admin: "Super admin" };
 
@@ -14,9 +18,10 @@ export const runtime = "nodejs";
 
 // /api/admin/admins: super admins manage who can sign in to the admin.
 //   GET                                  owners (read-only) + admin_users
-//   POST   { email, role, password }     add an admin with a temporary password
+//   POST   { email, role, password }     add an admin and email them a link to set their own
+//                                        password; the temporary one is for when that fails
 //   PATCH  { id, role }                  change someone's role
-//   PATCH  { id, password }              give someone a new temporary password
+//   PATCH  { id, password }              give someone a new temporary password (nothing is emailed)
 //   DELETE ?id=<uuid>                    remove an admin (and their sign-in)
 // Owners come from ADMIN_EMAILS and can't be changed here. Nobody can change
 // their own role or remove themselves (so the last super admin can't lock
@@ -61,6 +66,7 @@ function accountInfo(user: User | undefined) {
     hasAccount: Boolean(user),
     lastSignInAt: user?.last_sign_in_at ?? null,
     mustChangePassword: user?.app_metadata?.must_change_password === true,
+    invitation: invitationState(user),
   };
 }
 
@@ -120,12 +126,13 @@ export const POST = adminRoute(
     }
 
     // Their sign-in account, confirmed straight away, with a temporary password
-    // they must replace the first time they sign in.
+    // they must replace, usually from the link in the email below.
+    const invitation = newInvitation();
     const created = await db.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
-      app_metadata: { must_change_password: true },
+      app_metadata: { must_change_password: true, ...invitation.metadata },
     });
     if (created.error || !created.data.user) {
       const exists = /already (been )?registered|already exists/i.test(created.error?.message ?? "");
@@ -146,8 +153,31 @@ export const POST = adminRoute(
       console.error(`Add admin ${email} failed: ${describeError(inserted.error)}`);
       return NextResponse.json(missingTable(inserted.error) ? MISSING_TABLE : { error: "Couldn't add the admin. Try again." }, { status: 500 });
     }
-    await logActivity(session, { area: "admins", action: "admin.added", summary: `added ${email} as ${ROLE_NAME[role as AdminRole]}`, target: { type: "admin", id: userId } }, req);
-    return NextResponse.json({ ok: true, id: userId });
+
+    const baseUrl = linkBaseUrl(req.nextUrl.origin);
+    let emailed = true;
+    try {
+      await sendAdminInvitationEmail({
+        toEmail: email,
+        role: role as AdminRole,
+        invitedBy: session.email,
+        passwordUrl: invitationUrl(baseUrl, userId, invitation.token),
+        signInUrl: `${baseUrl}/admin/login`,
+        expiresAt: invitation.expiresAt,
+        logoPngBuffer: await brandLogoPng().catch(() => null),
+      });
+    } catch (err) {
+      // They're still added: the page shows the temporary password to pass on instead.
+      emailed = false;
+      console.error(`Invitation email to new admin ${email} failed: ${describeError(err)}`);
+      await db.auth.admin.updateUserById(userId, { app_metadata: NO_INVITATION }).catch(() => undefined);
+    }
+    await logActivity(
+      session,
+      { area: "admins", action: "admin.added", summary: `added ${email} as ${ROLE_NAME[role as AdminRole]}${emailed ? ", and emailed them an invitation" : ""}`, target: { type: "admin", id: userId }, details: { emailed } },
+      req
+    );
+    return NextResponse.json({ ok: true, id: userId, emailed });
   },
   { superAdmin: true }
 );
@@ -183,7 +213,7 @@ export const PATCH = adminRoute(
       const password = typeof body.password === "string" ? body.password : "";
       const problem = passwordProblem(password);
       if (problem) return NextResponse.json({ error: problem, fields: { password: problem } }, { status: 400 });
-      const updated = await db.auth.admin.updateUserById(id, { password, app_metadata: { must_change_password: true } });
+      const updated = await db.auth.admin.updateUserById(id, { password, app_metadata: { must_change_password: true, ...NO_INVITATION } });
       if (updated.error) {
         console.warn(`Temporary password for ${row.email} failed: ${updated.error.message}`);
         return NextResponse.json({ error: "Couldn't set the password. Try again." }, { status: 500 });
