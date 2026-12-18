@@ -16,7 +16,10 @@ import { VENUE_VISIBLE } from "@/lib/venue/visibility";
 // follows the page's language (English or French).
 
 export default function SiteHeader() {
-  const pathname = usePathname();
+  // When Vercel rebuilds the cached home page it renders it as "/index", while
+  // the browser reads "/": counted as the same page, the server and browser
+  // draw the same header (otherwise the Register button causes a hydration error).
+  const pathname = homePath(usePathname());
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -170,4 +173,8 @@ function MenuLink({ href, active, onClick, children }: { href: string; active: b
       {children}
     </Link>
   );
+}
+
+export function homePath(pathname: string): string {
+  return pathname === "/index" ? "/" : pathname;
 }
