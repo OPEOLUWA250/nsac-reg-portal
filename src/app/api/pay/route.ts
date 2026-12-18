@@ -3,7 +3,8 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { describeError } from "@/lib/describe-error";
 import { createCheckoutSession } from "@/lib/payments";
 import { clientIp, withinLimit } from "@/lib/server/rate-limit";
-import { attendeeIdFromToken, linkBaseUrl, paymentOffer } from "@/lib/server/payment-link";
+import { attendeeIdFromToken, paymentOffer } from "@/lib/server/payment-link";
+import { linkBaseUrl } from "@/lib/public-url";
 import type { Attendee } from "@/lib/types";
 
 export const runtime = "nodejs";

@@ -1,4 +1,5 @@
 import type { Attendee } from "@/lib/types";
+import { isEmail } from "@/lib/formats";
 
 // Payment reminders: an email to someone who filled in the form but didn't
 // finish paying, with a button back to payment (/pay/<link>, which makes a
@@ -40,8 +41,6 @@ export const REMINDER_LIMITS = { subject: 150, message: 4000, email: 254, name: 
 /** Days after registering before the automatic reminder goes out. */
 export const AUTO_REMINDER_DAYS = { min: 1, max: 30, default: 2 } as const;
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export interface ReminderInput {
   templates: Record<ReminderLanguage, ReminderTemplate>;
   /** Where replies go (Reply-To). */
@@ -63,7 +62,7 @@ export function parseReminderInput(raw: unknown): { value: ReminderInput } | { f
   const signedBy = text(body.signedBy);
   const signerTitle = text(body.signerTitle);
   if (!replyTo) fields.replyTo = "Enter the email address replies should go to.";
-  else if (!EMAIL_RE.test(replyTo) || replyTo.length > REMINDER_LIMITS.email) fields.replyTo = "This doesn't look like an email address.";
+  else if (!isEmail(replyTo)) fields.replyTo = "This doesn't look like an email address.";
   if (signedBy.length > REMINDER_LIMITS.name) fields.signedBy = `Keep it under ${REMINDER_LIMITS.name} characters.`;
   if (signerTitle.length > REMINDER_LIMITS.title) fields.signerTitle = `Keep it under ${REMINDER_LIMITS.title} characters.`;
 

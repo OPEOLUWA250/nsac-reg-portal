@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { describeError } from "@/lib/describe-error";
+import { isMissingColumn } from "@/lib/db-errors";
 import { getSettings } from "@/lib/settings-store";
 import { isRegistrationOpen } from "@/lib/registration-config";
 import { publicBaseUrl } from "@/lib/public-url";
 import { listTickets } from "@/lib/ticket-store";
 import { brandLogoPng } from "@/lib/ticket-image";
 import { logActivity } from "@/lib/server/activity-log";
-import { missingColumn, prepareReminder, recordReminder, sendReminder } from "@/lib/server/payment-reminders";
+import { prepareReminder, recordReminder, sendReminder } from "@/lib/server/payment-reminders";
 import { AUTOMATIC_SENDER, DEFAULT_TEMPLATES } from "@/lib/payment-reminder";
 import type { Attendee } from "@/lib/types";
 
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
     .order("created_at", { ascending: true })
     .limit(PER_RUN);
   if (error) {
-    if (missingColumn(error)) {
+    if (isMissingColumn(error)) {
       console.warn("Automatic payment reminders are on, but the payment reminders SQL hasn't been run: nothing sent.");
       return NextResponse.json({ ok: false, error: "Run the payment reminders SQL first." }, { status: 503, headers });
     }

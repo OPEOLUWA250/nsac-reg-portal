@@ -8,7 +8,9 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { describeError } from "@/lib/describe-error";
 import { logActivity } from "@/lib/server/activity-log";
 import { invitationState, invitationUrl, newInvitation, NO_INVITATION } from "@/lib/server/admin-invitation";
-import { linkBaseUrl } from "@/lib/server/payment-link";
+import { linkBaseUrl } from "@/lib/public-url";
+import { isEmail, isUuid } from "@/lib/formats";
+import { isNotSetUp } from "@/lib/db-errors";
 import { sendAdminInvitationEmail } from "@/lib/email";
 import { brandLogoPng } from "@/lib/ticket-image";
 
@@ -27,13 +29,7 @@ export const runtime = "nodejs";
 // their own role or remove themselves (so the last super admin can't lock
 // everyone out by accident).
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// PostgREST "table doesn't exist" / "column doesn't exist" codes.
-function missingTable(error: { code?: string } | null | undefined) {
-  return Boolean(error && ["PGRST205", "42P01", "42703"].includes(error.code ?? ""));
-}
 const MISSING_TABLE = {
   error: "The admins table isn't set up yet. Run its setup script (20261001090000_admin_users.sql, see the README) in the Supabase SQL Editor.",
   missingTable: true,
@@ -76,7 +72,7 @@ export const GET = adminRoute(
       .from("admin_users")
       .select("id, email, role, created_at")
       .order("created_at", { ascending: true });
-    if (missingTable(error)) return NextResponse.json({ ...MISSING_TABLE, owners: ownerEmails().map((email) => ({ email, ...accountInfo(undefined) })), admins: [], me: session.email });
+    if (isNotSetUp(error)) return NextResponse.json({ ...MISSING_TABLE, owners: ownerEmails().map((email) => ({ email, ...accountInfo(undefined) })), admins: [], me: session.email });
     if (error) {
       console.error(`List admins failed: ${describeError(error)}`);
       return NextResponse.json({ error: "Couldn't load the admins. Try again." }, { status: 500 });
@@ -110,7 +106,7 @@ export const POST = adminRoute(
     const password = typeof body.password === "string" ? body.password : "";
 
     const fields: Record<string, string> = {};
-    if (!EMAIL_RE.test(email) || email.length > 254) fields.email = "Enter a valid email address.";
+    if (!isEmail(email)) fields.email = "Enter a valid email address.";
     else if (isOwnerEmail(email)) fields.email = "This person is already an owner (set in ADMIN_EMAILS).";
     if (!isRole(role)) fields.role = "Choose Admin or Super admin.";
     const problem = passwordProblem(password);
@@ -119,7 +115,7 @@ export const POST = adminRoute(
 
     const db = supabaseAdmin();
     const existing = await db.from("admin_users").select("id").eq("email", email).maybeSingle();
-    if (missingTable(existing.error)) return NextResponse.json(MISSING_TABLE, { status: 500 });
+    if (isNotSetUp(existing.error)) return NextResponse.json(MISSING_TABLE, { status: 500 });
     if (existing.error) return NextResponse.json({ error: "Couldn't check existing admins. Try again." }, { status: 500 });
     if (existing.data) {
       return NextResponse.json({ error: "Check the highlighted fields.", fields: { email: "This person is already an admin." } }, { status: 400 });
@@ -151,7 +147,7 @@ export const POST = adminRoute(
       // Don't leave a sign-in account behind without an admin row.
       await db.auth.admin.deleteUser(userId).catch(() => undefined);
       console.error(`Add admin ${email} failed: ${describeError(inserted.error)}`);
-      return NextResponse.json(missingTable(inserted.error) ? MISSING_TABLE : { error: "Couldn't add the admin. Try again." }, { status: 500 });
+      return NextResponse.json(isNotSetUp(inserted.error) ? MISSING_TABLE : { error: "Couldn't add the admin. Try again." }, { status: 500 });
     }
 
     const baseUrl = linkBaseUrl(req.nextUrl.origin);
@@ -186,11 +182,11 @@ export const PATCH = adminRoute(
   async (req: NextRequest, _context: unknown, session) => {
     const body = (await req.json().catch(() => ({}))) ?? {};
     const id = typeof body.id === "string" ? body.id : "";
-    if (!UUID_RE.test(id)) return NextResponse.json({ error: "Missing admin id." }, { status: 400 });
+    if (!isUuid(id)) return NextResponse.json({ error: "Missing admin id." }, { status: 400 });
 
     const db = supabaseAdmin();
     const { data: row, error } = await db.from("admin_users").select("id, email, role").eq("id", id).maybeSingle();
-    if (missingTable(error)) return NextResponse.json(MISSING_TABLE, { status: 500 });
+    if (isNotSetUp(error)) return NextResponse.json(MISSING_TABLE, { status: 500 });
     if (error) return NextResponse.json({ error: "Couldn't update. Try again." }, { status: 500 });
     if (!row || isOwnerEmail(row.email)) return NextResponse.json({ error: "That admin doesn't exist." }, { status: 404 });
 
@@ -230,12 +226,12 @@ export const PATCH = adminRoute(
 export const DELETE = adminRoute(
   async (req: NextRequest, _context: unknown, session) => {
     const id = req.nextUrl.searchParams.get("id") ?? "";
-    if (!UUID_RE.test(id)) return NextResponse.json({ error: "Missing admin id." }, { status: 400 });
+    if (!isUuid(id)) return NextResponse.json({ error: "Missing admin id." }, { status: 400 });
     if (id === session.user.id) return NextResponse.json({ error: "You can't remove yourself." }, { status: 400 });
 
     const db = supabaseAdmin();
     const { data: row, error } = await db.from("admin_users").select("email").eq("id", id).maybeSingle();
-    if (missingTable(error)) return NextResponse.json(MISSING_TABLE, { status: 500 });
+    if (isNotSetUp(error)) return NextResponse.json(MISSING_TABLE, { status: 500 });
     if (error) return NextResponse.json({ error: "Couldn't remove. Try again." }, { status: 500 });
     if (!row || isOwnerEmail(row.email)) return NextResponse.json({ error: "That admin doesn't exist." }, { status: 404 });
 

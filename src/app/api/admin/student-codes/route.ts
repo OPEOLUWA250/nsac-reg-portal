@@ -4,7 +4,6 @@ import {
   cancelStudentCode,
   createStudentCode,
   getStudentCode,
-  isMissingTable,
   listStudentCodes,
   markStudentCodeEmailed,
   type StudentCode,
@@ -13,8 +12,10 @@ import { listTickets } from "@/lib/ticket-store";
 import { isOnSale, STUDENT_TICKET_ID } from "@/lib/tickets";
 import { sendStudentCodeEmail } from "@/lib/email";
 import { brandLogoPng } from "@/lib/ticket-image";
-import { publicBaseUrl, toHttps } from "@/lib/public-url";
+import { linkBaseUrl } from "@/lib/public-url";
 import { describeError } from "@/lib/describe-error";
+import { isMissingTable } from "@/lib/db-errors";
+import { isEmail } from "@/lib/formats";
 import { logActivity } from "@/lib/server/activity-log";
 
 export const runtime = "nodejs";
@@ -22,11 +23,10 @@ export const runtime = "nodejs";
 // /admin/student-codes: list (GET), create (POST), cancel or email (PATCH).
 // Super admins only.
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const NOT_SET_UP = "Student codes aren't set up yet: run the student codes setup script in the Supabase SQL Editor.";
 
 function registerUrl(req: NextRequest, language: "en" | "fr"): string {
-  return `${publicBaseUrl() ?? toHttps(req.nextUrl.origin)}/?lang=${language}`;
+  return `${linkBaseUrl(req.nextUrl.origin)}/?lang=${language}`;
 }
 
 async function emailCode(req: NextRequest, code: StudentCode, language: "en" | "fr"): Promise<string | null> {
@@ -59,7 +59,7 @@ export const GET = adminRoute(async () => {
     });
   } catch (err) {
     console.error(`List student codes failed: ${describeError(err)}`);
-    if (isMissingTable(err as { code?: string })) return NextResponse.json({ error: NOT_SET_UP }, { status: 503 });
+    if (isMissingTable(err)) return NextResponse.json({ error: NOT_SET_UP }, { status: 503 });
     return NextResponse.json({ error: "Couldn't load the student codes. Try again." }, { status: 500 });
   }
 }, { superAdmin: true });
@@ -72,7 +72,7 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
   const expiresAt = typeof body.expiresAt === "string" ? new Date(body.expiresAt) : null;
   const language = body.language === "fr" ? "fr" : "en";
   const fields: Record<string, string> = {};
-  if (!email || email.length > 254 || !EMAIL_RE.test(email)) fields.email = "Enter the email address the student wrote from.";
+  if (!isEmail(email)) fields.email = "Enter the email address the student wrote from.";
   if (name.length > 120) fields.name = "Keep it under 120 characters.";
   if (!expiresAt || Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
     fields.expiresAt = "Pick a date in the future.";
@@ -84,7 +84,7 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
     code = await createStudentCode({ email, name, expiresAt: expiresAt!.toISOString(), createdBy: session.email, language });
   } catch (err) {
     console.error(`Create student code failed: ${describeError(err)}`);
-    if (isMissingTable(err as { code?: string })) return NextResponse.json({ error: NOT_SET_UP }, { status: 503 });
+    if (isMissingTable(err)) return NextResponse.json({ error: NOT_SET_UP }, { status: 503 });
     return NextResponse.json({ error: "Couldn't create the code. Try again." }, { status: 500 });
   }
   console.info(`Student code ${code.code} created for ${email} by ${session.email}`);

@@ -10,7 +10,8 @@ vi.mock("@/lib/promo-codes", () => ({ checkPromoCode: mocks.promo }));
 vi.mock("@/lib/student-codes", () => ({ checkStudentCode: mocks.student }));
 
 process.env.PAYMENT_LINK_SECRET = "test-secret";
-const { attendeeIdFromToken, linkBaseUrl, paymentLinkToken, paymentOffer } = await import("./payment-link");
+const { linkBaseUrl } = await import("@/lib/public-url");
+const { attendeeIdFromToken, paymentLinkToken, paymentOffer } = await import("./payment-link");
 
 const ID = "12345678-1234-4234-8234-123456789abc";
 const ticket = (id: string, amountCents: number): Ticket => ({

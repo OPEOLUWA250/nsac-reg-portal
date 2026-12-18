@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminRoute } from "@/lib/server/admin-auth";
-import { clearBoothAssignment, isNotSetUp, listBoothAssignments, refreshPublicMap, saveBoothAssignment } from "@/lib/server/booth-assignments";
+import { isNotSetUp } from "@/lib/db-errors";
+import { clearBoothAssignment, listBoothAssignments, refreshPublicMap, saveBoothAssignment } from "@/lib/server/booth-assignments";
 import { boothCode, parseBoothAssignment } from "@/lib/venue/booth-fields";
 import { describeError } from "@/lib/describe-error";
 import { logActivity } from "@/lib/server/activity-log";

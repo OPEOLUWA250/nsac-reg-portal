@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import type { User } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { resolveAdminRole, type AdminRole } from "@/lib/server/admin-roles";
+import { isUuid } from "@/lib/formats";
 
 // The "Set my password" link emailed to a new admin:
 // /admin/welcome?id=<user id>&token=<random>. Only a hash of the token is
@@ -16,7 +17,6 @@ import { resolveAdminRole, type AdminRole } from "@/lib/server/admin-roles";
 export const INVITATION_DAYS = 7;
 const KEY = "admin_invitation";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /^[\w-]{43}$/;
 
 interface Stored {
@@ -54,7 +54,7 @@ export function invitationState(user: Pick<User, "app_metadata"> | undefined, no
 
 /** Who a link is for, or null when it isn't one of ours, has expired, or was used. */
 export async function findInvitation(id: unknown, token: unknown): Promise<{ id: string; email: string; role: AdminRole } | null> {
-  if (typeof id !== "string" || !UUID.test(id) || typeof token !== "string" || !TOKEN.test(token)) return null;
+  if (!isUuid(id) || typeof token !== "string" || !TOKEN.test(token)) return null;
   const { data, error } = await supabaseAdmin().auth.admin.getUserById(id);
   if (error || !data.user?.email) return null;
   const invitation = stored(data.user);

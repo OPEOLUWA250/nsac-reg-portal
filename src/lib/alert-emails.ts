@@ -3,18 +3,12 @@
 // the ADMIN_NOTIFY_EMAILS server setting adds to it. Recipients don't need
 // an admin account. Shared by the Settings page (browser) and the server.
 
-export const MAX_ALERT_EMAILS = 20;
+import { isEmail } from "@/lib/formats";
 
-// Same rule as the registration form's email field.
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const MAX_EMAIL_LENGTH = 254;
+export const MAX_ALERT_EMAILS = 20;
 
 function normalize(value: string): string {
   return value.trim().replace(/^["'`<]+|["'`>]+$/g, "").toLowerCase();
-}
-
-export function isAlertEmail(value: string): boolean {
-  return value.length <= MAX_EMAIL_LENGTH && EMAIL_RE.test(value);
 }
 
 /**
@@ -28,7 +22,7 @@ export function parseAlertEmailList(raw: string): { emails: string[]; invalid: s
   for (const part of raw.split(/[\s,;]+/)) {
     const email = normalize(part);
     if (!email) continue;
-    if (!isAlertEmail(email)) invalid.push(part.trim());
+    if (!isEmail(email)) invalid.push(part.trim());
     else if (!emails.includes(email)) emails.push(email);
   }
   return { emails, invalid };
@@ -47,5 +41,5 @@ export function cleanAlertEmails(value: unknown): string[] | null {
 
 /** Everyone to email, from several lists, without repeats. */
 export function mergeAlertRecipients(...lists: readonly string[][]): string[] {
-  return [...new Set(lists.flat().map(normalize).filter(isAlertEmail))];
+  return [...new Set(lists.flat().map(normalize).filter(isEmail))];
 }

@@ -469,7 +469,7 @@ function RoleEditor({
   );
 }
 
-// Matches the subject lines in src/lib/email.ts (sendCategoryChangeEmail).
+// Matches the subject lines in src/lib/email/registration.ts (sendCategoryChangeEmail).
 function emailSubject(role: string, language: string | null): string {
   const fr = language === "fr";
   if (role === "vip") return fr ? "Vous êtes invité(e) VIP…" : "You're a VIP guest…";

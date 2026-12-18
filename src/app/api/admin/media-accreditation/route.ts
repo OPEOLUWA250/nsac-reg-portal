@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { adminRoute } from "@/lib/server/admin-auth";
 import { describeError } from "@/lib/describe-error";
+import { isMissingTable } from "@/lib/db-errors";
+import { MEDIA_NOT_SET_UP } from "@/lib/media-accreditation";
 import { logActivity } from "@/lib/server/activity-log";
 
 export const runtime = "nodejs";
@@ -16,13 +18,6 @@ const STATUS_WORD: Record<(typeof STATUSES)[number], string> = {
 
 const SUPER_ADMIN_FIELDS = ["passport_number", "passport_path", "press_card_path"];
 
-const NOT_SET_UP =
-  "Media accreditation isn't set up yet: run the media accreditation setup SQL in the Supabase SQL Editor.";
-
-function isNotSetUp(error: { code?: string } | null): boolean {
-  return ["PGRST205", "42P01"].includes(error?.code ?? "");
-}
-
 // Every admin can see the applications. Passport numbers and where the
 // documents are stored only go to super admins.
 export const GET = adminRoute(async (_req: NextRequest, _context, session) => {
@@ -31,7 +26,7 @@ export const GET = adminRoute(async (_req: NextRequest, _context, session) => {
       .from("media_accreditations")
       .select("*")
       .order("created_at", { ascending: false });
-    if (isNotSetUp(error)) return NextResponse.json({ error: NOT_SET_UP }, { status: 503 });
+    if (isMissingTable(error)) return NextResponse.json({ error: MEDIA_NOT_SET_UP }, { status: 503 });
     if (error) throw error;
     const applications = (data ?? []).map((row) => {
       if (session.role === "super_admin") return row;

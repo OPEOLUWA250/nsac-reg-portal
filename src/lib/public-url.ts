@@ -31,3 +31,13 @@ export function publicBaseUrl(): string | null {
   const raw = process.env.PUBLIC_BASE_URL?.trim();
   return raw ? toHttps(raw) : null;
 }
+
+/**
+ * Where links we send out point: always the public address (PUBLIC_BASE_URL),
+ * even when sent from a copy running on someone's computer, because the
+ * people who get them can only open the live site. Without that setting, the
+ * address this request came to.
+ */
+export function linkBaseUrl(requestOrigin: string): string {
+  return publicBaseUrl() ?? toHttps(requestOrigin);
+}

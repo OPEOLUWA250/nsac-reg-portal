@@ -6,6 +6,7 @@ import {
   TICKET_ID_RE,
   type Ticket,
 } from "@/lib/tickets";
+import { isDuplicate, isMissingTable } from "@/lib/db-errors";
 
 // Server-only: reads and writes the `tickets` table. Never import this from
 // a client component (it uses the service-role Supabase client).
@@ -44,7 +45,7 @@ export async function listTickets(): Promise<Ticket[]> {
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true });
   if (error) {
-    if (error.code === "42P01" || error.code === "PGRST205") {
+    if (isMissingTable(error)) {
       console.error(
         "tickets table is missing — run 20260928130000_tickets.sql (see the README)",
         error
@@ -145,7 +146,7 @@ export async function saveTicket(
 
   if (isNew) {
     const { data, error } = await supabase.from("tickets").insert(values).select().single();
-    if (error?.code === "23505") return { ok: false, conflict: true };
+    if (isDuplicate(error)) return { ok: false, conflict: true };
     if (error) throw error;
     return { ok: true, ticket: fromRow(data as TicketRow) };
   }

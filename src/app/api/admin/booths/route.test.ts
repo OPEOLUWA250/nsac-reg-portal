@@ -15,7 +15,6 @@ vi.mock("@/lib/server/booth-assignments", () => ({
   saveBoothAssignment: mocks.save,
   clearBoothAssignment: mocks.clear,
   refreshPublicMap: mocks.announce,
-  isNotSetUp: (err: { code?: string }) => err?.code === "PGRST205",
 }));
 
 const admin = { user: { id: "a" }, email: "admin@example.com", role: "super_admin", mustChangePassword: false } as AdminSession;

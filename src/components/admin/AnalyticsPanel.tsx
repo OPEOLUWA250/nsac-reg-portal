@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useAdmin } from "@/components/admin/AdminContext";
 import AdminActivitySection from "@/components/admin/AdminActivitySection";
+import { useRegistrations } from "@/components/admin/registrations/useRegistrations";
 import { BarChart, Breakdown, Kpi, Segmented } from "@/components/admin/Stats";
 import { AdminPage, Alert, Button, Card, cx, EmptyState, ErrorState, LoadingLabel, PageHeader, Skeleton } from "@/components/ui";
 import { IconRefresh } from "@/components/icons";
@@ -10,8 +11,7 @@ import { categoryLabel, jobFunctionLabel, money, relativeTime } from "@/lib/admi
 import { bucketByDay, countBy } from "@/lib/analytics";
 import { EVENT_INFO } from "@/lib/event-info";
 import { roleLabel } from "@/lib/role-style";
-import { hasValidTicket, type Attendee } from "@/lib/types";
-import type { Ticket } from "@/lib/tickets";
+import { hasValidTicket } from "@/lib/types";
 
 // /admin/analytics: registrations and revenue over time, tickets, who
 // registered and, for super admins, what admins have been doing.
@@ -26,62 +26,14 @@ const SOURCE_LABELS: Record<string, string> = { web: "Registration form", walk_i
 const LANGUAGE_LABELS: Record<string, string> = { en: "English", fr: "French" };
 
 export default function AnalyticsPanel() {
-  const { apiCall, me } = useAdmin();
-  const [attendees, setAttendees] = useState<Attendee[] | null>(null);
-  const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [loadError, setLoadError] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const { me } = useAdmin();
+  const { attendees, tickets, ticketName, loadError, refreshing, lastUpdated, loadAttendees } = useRegistrations(POLL_INTERVAL_MS);
   // Bumped by the refresh button so the activity section reloads too.
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [range, setRange] = useState<Range>("30");
   const [metric, setMetric] = useState<Metric>("registrations");
   const [audience, setAudience] = useState<Audience>("everyone");
-
-  const loadAttendees = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      const { attendees } = await apiCall("/api/admin/attendees");
-      setAttendees(attendees as Attendee[]);
-      setLoadError("");
-      setLastUpdated(new Date());
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Couldn't load registrations.");
-    } finally {
-      setRefreshing(false);
-    }
-  }, [apiCall]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = () => {
-      if (!cancelled) loadAttendees();
-    };
-    const first = setTimeout(load, 0);
-    // Only while the tab is on screen, and at once on return.
-    const interval = setInterval(() => document.visibilityState === "visible" && load(), POLL_INTERVAL_MS);
-    const onVisible = () => document.visibilityState === "visible" && load();
-    document.addEventListener("visibilitychange", onVisible);
-    apiCall("/api/admin/tickets").then(
-      (json) => !cancelled && setTickets(json.tickets as Ticket[]),
-      () => {}
-    );
-    return () => {
-      cancelled = true;
-      clearTimeout(first);
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [apiCall, loadAttendees]);
-
-  const ticketName = useCallback(
-    (id: string | null) => {
-      if (!id) return "";
-      return tickets.find((t) => t.id === id)?.name.en ?? id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-    },
-    [tickets]
-  );
 
   const all = useMemo(() => attendees ?? [], [attendees]);
   const audienceList = useMemo(() => (audience === "confirmed" ? all.filter(hasValidTicket) : all), [all, audience]);

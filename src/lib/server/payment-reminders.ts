@@ -6,6 +6,7 @@ import { paymentLinkUrl, paymentOffer } from "@/lib/server/payment-link";
 import { formatPrice, type Ticket } from "@/lib/tickets";
 import { fillTemplate, firstNameOf, reminderLanguage, type ReminderLanguage, type ReminderTemplate } from "@/lib/payment-reminder";
 import type { Attendee } from "@/lib/types";
+import { isMissingColumn } from "@/lib/db-errors";
 
 // Builds and sends payment reminders (src/lib/payment-reminder.ts) for the
 // admin route and the daily automatic run, and records them on the attendee.
@@ -86,9 +87,6 @@ export async function sendReminder(
   await sendPaymentReminderEmail({ toEmail: attendee.email, ...delivery, ...prepared.email });
 }
 
-// The reminder columns aren't there yet (the SQL wasn't run).
-export const missingColumn = (err: unknown) => ["42703", "PGRST204"].includes((err as { code?: string } | null)?.code ?? "");
-
 /**
  * Notes the reminder on the registration: when, by whom ("automatic" for the
  * daily run) and how many so far. Returns the updated row, or null when the
@@ -109,7 +107,7 @@ export async function recordReminder(attendee: Attendee, sentBy: string): Promis
     if (error) throw error;
     return (data as Attendee | null) ?? null;
   } catch (err) {
-    if (!missingColumn(err)) console.error(`Couldn't record the payment reminder for ${attendee.id}: ${describeError(err)}`);
+    if (!isMissingColumn(err)) console.error(`Couldn't record the payment reminder for ${attendee.id}: ${describeError(err)}`);
     return null;
   }
 }

@@ -1,4 +1,5 @@
 import { countryNameEn, isCountryCode } from "@/lib/countries";
+import { isEmail } from "@/lib/formats";
 
 export const MEDIA_DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
 export const MEDIA_DOCUMENT_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
@@ -126,7 +127,7 @@ export function validateMediaAccreditation(raw: Record<string, unknown>): Valida
 
   if (!email) errors.email = "required";
   else if (email.length > 254) errors.email = "too_long";
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) errors.email = "invalid_email";
+  else if (!isEmail(email)) errors.email = "invalid_email";
 
   if (!organizationWebsite) errors.organizationWebsite = "required";
   else if (organizationWebsite.length > 2048) errors.organizationWebsite = "too_long";
@@ -165,3 +166,6 @@ export function validateMediaAccreditation(raw: Record<string, unknown>): Valida
     },
   };
 }
+
+export const MEDIA_NOT_SET_UP =
+  "Media accreditation isn't set up yet: run the media accreditation setup SQL in the Supabase SQL Editor.";

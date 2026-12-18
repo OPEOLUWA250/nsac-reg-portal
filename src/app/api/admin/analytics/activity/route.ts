@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { adminRoute } from "@/lib/server/admin-auth";
 import { describeError } from "@/lib/describe-error";
+import { isMissingTable } from "@/lib/db-errors";
 import { isActivityArea, type ActivityArea } from "@/lib/activity";
 
 export const runtime = "nodejs";
@@ -31,7 +32,7 @@ export const GET = adminRoute(
     ]);
     const error = events.error ?? recent.error;
     if (error) {
-      const missing = ["PGRST205", "42P01"].includes(error.code ?? "");
+      const missing = isMissingTable(error);
       if (!missing) console.error(`Activity analytics failed: ${describeError(error)}`);
       return NextResponse.json({ error: missing ? NOT_SET_UP : "Couldn't load the admin activity. Try again." }, { status: missing ? 503 : 500 });
     }

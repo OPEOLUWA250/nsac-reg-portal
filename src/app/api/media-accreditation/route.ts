@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { clientIp, withinLimit } from "@/lib/server/rate-limit";
 import { describeError } from "@/lib/describe-error";
+import { isDuplicate } from "@/lib/db-errors";
+import { fileExtension } from "@/lib/file-types";
 import {
   MEDIA_DOCUMENT_MAX_BYTES,
   MEDIA_DOCUMENT_MIME_TYPES,
@@ -14,12 +16,6 @@ export const runtime = "nodejs";
 
 const BUCKET = "media-accreditation";
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024 + 32_000;
-const EXTENSION: Record<(typeof MEDIA_DOCUMENT_MIME_TYPES)[number], string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "application/pdf": "pdf",
-};
 
 function isFile(value: FormDataEntryValue | null): value is File {
   return typeof File !== "undefined" && value instanceof File;
@@ -44,7 +40,7 @@ async function fileMatchesType(file: File): Promise<boolean> {
 }
 
 async function uploadDocument(id: string, type: "press-card" | "passport", file: File): Promise<string> {
-  const path = `${id}/${type}.${EXTENSION[file.type as keyof typeof EXTENSION]}`;
+  const path = `${id}/${type}.${fileExtension(file.type)}`;
   const { error } = await supabaseAdmin().storage.from(BUCKET).upload(
     path,
     Buffer.from(await file.arrayBuffer()),
@@ -152,7 +148,7 @@ export async function POST(req: NextRequest) {
       plans_to_interview: result.value.plansToInterview,
       status: "pending",
     });
-    if (error?.code === "23505") {
+    if (isDuplicate(error)) {
       const { error: cleanupError } = await supabaseAdmin().storage.from(BUCKET).remove(uploaded);
       if (cleanupError) console.error(`Couldn't remove duplicate media accreditation files: ${cleanupError.message}`);
       return NextResponse.json({ error: "duplicate_email" }, { status: 409 });

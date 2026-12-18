@@ -20,6 +20,7 @@ import {
 import { DEADLINE_ZONE_LABEL, formatDeadline, fromDeadlineInput, toDeadlineInput } from "@/lib/deadline-time";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { usePopup } from "@/components/Popup";
+import type { PromoCode as StoredPromoCode } from "@/lib/promo-codes";
 import { STUDENT_TICKET_ID, type Ticket } from "@/lib/tickets";
 import { relativeTime } from "@/lib/admin-format";
 import { IconRefresh } from "@/components/icons";
@@ -28,20 +29,10 @@ import { IconRefresh } from "@/components/icons";
 // passes for sponsors). The codes live in Stripe; people type them on the
 // registration form's ticket step.
 
-interface PromoCode {
-  id: string;
-  code: string;
-  label: string;
-  percentOff: number;
-  maxUses: number | null;
-  used: number;
+type PromoCode = StoredPromoCode & {
   /** From our own registrations: completed (paid or free) and started, not finished. */
   registrations?: { completed: number; started: number };
-  expiresAt: string | null;
-  active: boolean;
-  ticketIds: string[] | null;
-  createdAt: string;
-}
+};
 
 interface Draft {
   label: string;

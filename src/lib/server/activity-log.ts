@@ -2,6 +2,7 @@ import "server-only";
 import type { NextRequest } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { describeError } from "@/lib/describe-error";
+import { isMissingTable } from "@/lib/db-errors";
 import { clientIp } from "@/lib/server/rate-limit";
 import type { ActivityArea } from "@/lib/activity";
 
@@ -45,9 +46,8 @@ export async function logActivity(actor: Actor | null, entry: ActivityInput, req
       });
     if (error) throw error;
   } catch (err) {
-    const code = (err as { code?: string } | null)?.code;
     // Before the setup SQL has run: say so once, not on every action.
-    if (code === "PGRST205" || code === "42P01") {
+    if (isMissingTable(err)) {
       if (!warned) console.warn("Admin activity isn't being recorded: run the admin_activity setup SQL in Supabase.");
       warned = true;
       return;

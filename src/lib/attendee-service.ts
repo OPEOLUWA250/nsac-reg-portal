@@ -6,6 +6,7 @@ import { buildReceiptContent, receiptFilename, receiptLanguage, type ReceiptCont
 import { brandLogoPng, renderTicketPng } from "@/lib/ticket-image";
 import { publicBaseUrl } from "@/lib/public-url";
 import { describeError } from "@/lib/describe-error";
+import { isDuplicate, isMissingColumn } from "@/lib/db-errors";
 import { currentAdminEmails, parseAdminEmails } from "@/lib/server/admin-emails";
 import { listTickets } from "@/lib/ticket-store";
 import { getSettings } from "@/lib/settings-store";
@@ -97,7 +98,7 @@ async function resumeRegistration(existing: Attendee, email: string): Promise<Cr
     .eq("payment_status", "pending")
     .select()
     .maybeSingle();
-  if (error?.code === UNIQUE_VIOLATION) {
+  if (isDuplicate(error)) {
     const other = await findByEmail(email);
     if (other) return { status: "duplicate_email", attendee: other };
   }
@@ -105,8 +106,6 @@ async function resumeRegistration(existing: Attendee, email: string): Promise<Cr
   // No row: it was paid a moment ago, for the email it had.
   return { status: "retry", attendee: (data as Attendee | null) ?? (await findById(existing.id)) ?? existing };
 }
-
-const UNIQUE_VIOLATION = "23505";
 
 export async function createAttendee(input: NewAttendeeInput): Promise<CreateAttendeeResult> {
   const email = normalizeEmail(input.email);
@@ -142,7 +141,7 @@ export async function createAttendee(input: NewAttendeeInput): Promise<CreateAtt
 
   if (error) {
     // Two requests raced. Resolve to whatever won.
-    if (error.code === UNIQUE_VIOLATION) {
+    if (isDuplicate(error)) {
       if (input.id) {
         const existing = await findById(input.id);
         if (existing) return resumeRegistration(existing, email);
@@ -150,7 +149,7 @@ export async function createAttendee(input: NewAttendeeInput): Promise<CreateAtt
       const existing = await findByEmail(email);
       if (existing) return { status: "duplicate_email", attendee: existing };
     }
-    if (error.code === "42703") {
+    if (isMissingColumn(error)) {
       console.error(
         "attendees table is missing a column — run 20260928120000_registration_form.sql (see the README)",
         error

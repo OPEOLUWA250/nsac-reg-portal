@@ -7,7 +7,7 @@ import type { Attendee } from "@/lib/types";
 // design (DESIGN.md, AttendeeDrawer.tsx): a card with the brand logo on a
 // blue band, the registrant's name, category and payment, then the drawer's
 // white section cards. Blue and greys only: no gold. Not the attendee
-// letterhead in email.ts. Tables and inline styles only, for Gmail, Outlook
+// letterhead in email/layout.ts. Tables and inline styles only, for Gmail, Outlook
 // and phone mail apps.
 
 // The dashboard's tokens (src/app/globals.css, DESIGN.md).
@@ -28,7 +28,7 @@ const C = {
 const SANS = "'DM Sans', Arial, Helvetica, sans-serif";
 const DISPLAY = "Raleway, Arial, Helvetica, sans-serif";
 
-/** Content id of the logo attachment (see logoAttachment in email.ts). */
+/** Content id of the logo attachment (see logoAttachment in email/layout.ts). */
 export const ADMIN_EMAIL_LOGO_CID = "brand-logo.png";
 
 /** Registration alerts per email thread (Gmail's own limit is 100). */

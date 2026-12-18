@@ -2,16 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { adminRoute } from "@/lib/server/admin-auth";
 import { describeError } from "@/lib/describe-error";
+import { isUuid } from "@/lib/formats";
 import { logActivity } from "@/lib/server/activity-log";
 
 export const runtime = "nodejs";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 export const GET = adminRoute(async (req: NextRequest, _context, session) => {
   const id = req.nextUrl.searchParams.get("id") ?? "";
   const type = req.nextUrl.searchParams.get("type");
-  if (!UUID_RE.test(id) || (type !== "press-card" && type !== "passport")) {
+  if (!isUuid(id) || (type !== "press-card" && type !== "passport")) {
     return NextResponse.json({ error: "Missing or invalid document." }, { status: 400 });
   }
 

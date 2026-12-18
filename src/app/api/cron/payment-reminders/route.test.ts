@@ -17,7 +17,6 @@ vi.mock("@/lib/ticket-store", () => ({ listTickets: async () => [] }));
 vi.mock("@/lib/ticket-image", () => ({ brandLogoPng: async () => null }));
 vi.mock("@/lib/server/activity-log", () => ({ logActivity: mocks.log }));
 vi.mock("@/lib/server/payment-reminders", () => ({
-  missingColumn: (err: { code?: string }) => err?.code === "42703",
   prepareReminder: mocks.prepare,
   sendReminder: mocks.send,
   recordReminder: mocks.record,

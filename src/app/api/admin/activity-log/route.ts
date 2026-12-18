@@ -4,6 +4,7 @@ import { adminRoute } from "@/lib/server/admin-auth";
 import { ownerEmails } from "@/lib/server/admin-emails";
 import { logActivity } from "@/lib/server/activity-log";
 import { describeError } from "@/lib/describe-error";
+import { isMissingTable } from "@/lib/db-errors";
 import { ACTIVITY_PAGE, isActivityArea, type ActivityEntry } from "@/lib/activity";
 
 export const runtime = "nodejs";
@@ -62,7 +63,7 @@ export const GET = adminRoute(
 
     const [{ data, error }, admins] = await Promise.all([query, db.from("admin_users").select("email")]);
     if (error) {
-      const missing = ["PGRST205", "42P01"].includes(error.code ?? "");
+      const missing = isMissingTable(error);
       if (!missing) console.error(`Activity log failed: ${describeError(error)}`);
       return NextResponse.json({ error: missing ? NOT_SET_UP : "Couldn't load the activity. Try again." }, { status: missing ? 503 : 500 });
     }

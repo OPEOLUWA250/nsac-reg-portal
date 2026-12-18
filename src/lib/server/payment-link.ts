@@ -6,7 +6,7 @@ import { checkPromoCode, type PromoCode } from "@/lib/promo-codes";
 import { checkStudentCode } from "@/lib/student-codes";
 import { discountedCents, STUDENT_TICKET_ID, type Ticket } from "@/lib/tickets";
 import { describeError } from "@/lib/describe-error";
-import { publicBaseUrl, toHttps } from "@/lib/public-url";
+import { isUuid } from "@/lib/formats";
 import { hasValidTicket, type Attendee } from "@/lib/types";
 
 // The "Complete my payment" link in payment reminders: /pay/<id>.<signature>.
@@ -17,8 +17,6 @@ import { hasValidTicket, type Attendee } from "@/lib/types";
 //
 // The key is PAYMENT_LINK_SECRET, or else the Supabase service key (always
 // set on the server). Changing it makes links already sent stop working.
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function key(): string {
   const k = process.env.PAYMENT_LINK_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -32,15 +30,6 @@ export function paymentLinkToken(attendeeId: string): string {
   return `${attendeeId}.${sign(attendeeId)}`;
 }
 
-/**
- * Where links in reminders point: always the public address (PUBLIC_BASE_URL),
- * even when the reminder is sent from a copy running on someone's computer,
- * because the people who get it can only open the live site.
- */
-export function linkBaseUrl(requestOrigin: string): string {
-  return publicBaseUrl() ?? toHttps(requestOrigin);
-}
-
 export function paymentLinkUrl(attendeeId: string, baseUrl: string): string {
   return `${baseUrl}/pay/${paymentLinkToken(attendeeId)}`;
 }
@@ -50,7 +39,7 @@ export function attendeeIdFromToken(token: string): string | null {
   const dot = token.lastIndexOf(".");
   const id = token.slice(0, dot);
   const given = Buffer.from(token.slice(dot + 1));
-  if (dot < 0 || !UUID.test(id)) return null;
+  if (dot < 0 || !isUuid(id)) return null;
   const expected = Buffer.from(sign(id));
   return given.length === expected.length && crypto.timingSafeEqual(given, expected) ? id : null;
 }

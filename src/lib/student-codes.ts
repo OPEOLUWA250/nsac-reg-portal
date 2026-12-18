@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { describeError } from "@/lib/describe-error";
+import { isDuplicate } from "@/lib/db-errors";
 
 // Personal student codes. A student emails their student ID to
 // info@spaceinafrica.com; an admin checks it and creates a code for that
@@ -55,11 +56,6 @@ const fromRow = (r: Row): StudentCode => ({
   language: r.language === "fr" ? "fr" : "en",
 });
 
-/** Table missing: the setup script hasn't been run in Supabase yet. */
-export function isMissingTable(error: { code?: string } | null | undefined): boolean {
-  return error?.code === "42P01" || error?.code === "PGRST205";
-}
-
 // STU-7K3QXP: no 0/O or 1/I, so codes read out loud or copied by hand work.
 function generateCode(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -97,7 +93,7 @@ export async function createStudentCode(input: {
       })
       .select()
       .single();
-    if (error?.code === "23505") continue;
+    if (isDuplicate(error)) continue;
     if (error) throw error;
     return fromRow(data as Row);
   }

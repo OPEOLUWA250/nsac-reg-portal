@@ -6,6 +6,7 @@ import { BOOTHS } from "@/lib/venue/data";
 import type { ExhibitorMap } from "@/lib/venue/places";
 import type { BoothAssignmentInput } from "@/lib/venue/booth-fields";
 import { BOOTHS_URL } from "@/lib/venue/live";
+import { isNotSetUp } from "@/lib/db-errors";
 
 // Which company has which booth, for the venue map. Admins edit them at
 // /admin/booths (one row per sold booth in `booth_assignments`, keyed by the
@@ -44,12 +45,6 @@ const fromRow = (r: Row): BoothAssignment => ({
   updatedAt: r.updated_at,
   updatedBy: r.updated_by,
 });
-
-/** The table, or one of its columns, isn't there yet (the setup SQL wasn't run). */
-export function isNotSetUp(err: unknown): boolean {
-  const code = (err as { code?: string } | null)?.code;
-  return code === "42P01" || code === "PGRST205" || code === "42703" || code === "PGRST204";
-}
 
 const httpUrl = (v: unknown) => (typeof v === "string" && /^https?:\/\/\S+$/i.test(v.trim()) ? v.trim() : null);
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);

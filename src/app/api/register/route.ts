@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { publicBaseUrl, toHttps } from "@/lib/public-url";
+import { linkBaseUrl } from "@/lib/public-url";
+import { fileExtension } from "@/lib/file-types";
 import { validateRegistration } from "@/lib/registration-fields";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { createAttendee, sendAttendeeQr, canResendQr } from "@/lib/attendee-service";
@@ -16,17 +17,6 @@ import { clientIp, withinLimit } from "@/lib/server/rate-limit";
 export const runtime = "nodejs";
 
 const MAX_BODY_BYTES = 20_000;
-
-const PASSPORT_EXTENSIONS: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "application/pdf": "pdf",
-};
-
-function baseUrl(req: NextRequest): string {
-  return publicBaseUrl() ?? toHttps(req.nextUrl.origin);
-}
 
 // Public registration endpoint used by the form on /.
 //
@@ -222,7 +212,7 @@ export async function POST(req: NextRequest) {
 
   let passportUploadUrl: string | undefined;
   if (input.passport && mayUploadPassport) {
-    const ext = PASSPORT_EXTENSIONS[input.passport.mime];
+    const ext = fileExtension(input.passport.mime);
     const path = `${attendee.id}/passport.${ext}`;
     const { data, error } = await supabase.storage
       .from("passports")
@@ -243,7 +233,7 @@ export async function POST(req: NextRequest) {
       promo,
       studentCode: input.studentCode,
       language: input.language,
-      baseUrl: baseUrl(req),
+      baseUrl: linkBaseUrl(req.nextUrl.origin),
       keepPrevious: keepPreviousCheckout,
     });
   } catch (err) {

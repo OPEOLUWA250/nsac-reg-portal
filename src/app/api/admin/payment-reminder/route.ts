@@ -5,7 +5,8 @@ import { describeError } from "@/lib/describe-error";
 import { buildPaymentReminderEmail } from "@/lib/email";
 import { brandLogoPng } from "@/lib/ticket-image";
 import { listTickets } from "@/lib/ticket-store";
-import { linkBaseUrl } from "@/lib/server/payment-link";
+import { linkBaseUrl } from "@/lib/public-url";
+import { isUuid } from "@/lib/formats";
 import { logActivity } from "@/lib/server/activity-log";
 import { dashboardAttendee } from "@/lib/server/dashboard-attendee";
 import { prepareReminder, recordReminder, sendReminder } from "@/lib/server/payment-reminders";
@@ -26,7 +27,6 @@ export const maxDuration = 300;
 //   send:    one email per person, each in their language unless `language`
 //            is given (one person). Returns how each one went.
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Result =
   | { id: string; status: "sent"; attendee: ReturnType<typeof dashboardAttendee> | null }
@@ -41,7 +41,7 @@ const SKIPPED = {
 export const POST = adminRoute(async (req: NextRequest, _context, session) => {
   const body = await req.json().catch(() => null);
   const action = body?.action;
-  const ids = Array.isArray(body?.ids) ? [...new Set((body.ids as unknown[]).filter((v): v is string => typeof v === "string" && UUID.test(v)))] : [];
+  const ids = Array.isArray(body?.ids) ? [...new Set((body.ids as unknown[]).filter((v): v is string => isUuid(v)))] : [];
   if ((action !== "preview" && action !== "send") || !ids.length || ids.length !== (body.ids as unknown[]).length) {
     return NextResponse.json({ error: "Choose who to remind." }, { status: 400 });
   }

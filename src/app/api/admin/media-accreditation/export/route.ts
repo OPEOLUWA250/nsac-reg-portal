@@ -3,16 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { adminRoute } from "@/lib/server/admin-auth";
 import { describeError } from "@/lib/describe-error";
+import { isMissingTable } from "@/lib/db-errors";
+import { MEDIA_NOT_SET_UP } from "@/lib/media-accreditation";
 import { logActivity } from "@/lib/server/activity-log";
 
 export const runtime = "nodejs";
-
-const NOT_SET_UP =
-  "Media accreditation isn't set up yet: run the media accreditation setup SQL in the Supabase SQL Editor.";
-
-function isNotSetUp(error: { code?: string } | null): boolean {
-  return ["PGRST205", "42P01"].includes(error?.code ?? "");
-}
 
 const HEADERS = [
   "Application ID",
@@ -45,7 +40,7 @@ export const GET = adminRoute(async (req: NextRequest, _context, session) => {
       .from("media_accreditations")
       .select("id, email, name, job_title, organization, organization_website, professional_address, city, country, residence_country, nationality, passport_number, attended_before, attendance_year, covered_space_industry, published_work_links, plans_to_interview, press_card_path, passport_path, status, created_at, updated_at")
       .order("created_at", { ascending: false });
-    if (isNotSetUp(error)) return NextResponse.json({ error: NOT_SET_UP }, { status: 503 });
+    if (isMissingTable(error)) return NextResponse.json({ error: MEDIA_NOT_SET_UP }, { status: 503 });
     if (error) throw error;
 
     const applications = data ?? [];

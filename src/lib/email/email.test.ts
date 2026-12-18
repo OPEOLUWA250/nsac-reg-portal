@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { sendAdminRegistrationEmail, sendCategoryChangeEmail, sendQrEmail, sendReceiptEmail } from "./email";
-import type { Attendee } from "./types";
+import { sendAdminRegistrationEmail, sendCategoryChangeEmail, sendQrEmail, sendReceiptEmail } from "@/lib/email";
+import type { Attendee } from "@/lib/types";
 
 const mail = vi.hoisted(() => ({ send: vi.fn().mockResolvedValue({}) }));
 vi.mock("nodemailer", () => ({ default: { createTransport: () => ({ sendMail: mail.send }) } }));

@@ -22,6 +22,7 @@ import {
 import { useAdmin } from "@/components/admin/AdminContext";
 import { usePopup } from "@/components/Popup";
 import { relativeTime } from "@/lib/admin-format";
+import type { StudentCode } from "@/lib/student-codes";
 import { formatPrice } from "@/lib/tickets";
 import { endOfDeadlineDay, formatDeadline, toDeadlineDay } from "@/lib/deadline-time";
 import { IconRefresh, IconSearch } from "@/components/icons";
@@ -30,20 +31,6 @@ import { IconRefresh, IconSearch } from "@/components/icons";
 // info@spaceinafrica.com; an admin checks it and creates a personal code
 // here (emailed straight away, or copied into a reply). The code unlocks the
 // Student ticket on the form, for that email address only, once.
-
-interface StudentCode {
-  id: string;
-  code: string;
-  email: string;
-  name: string;
-  expiresAt: string;
-  createdAt: string;
-  createdBy: string | null;
-  cancelledAt: string | null;
-  usedAt: string | null;
-  emailedAt: string | null;
-  language: Lang;
-}
 
 interface StudentTicket {
   onSale: boolean;

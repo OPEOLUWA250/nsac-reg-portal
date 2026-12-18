@@ -1,30 +1,31 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode, useSyncExternalStore } from "react";
-import {
-  Alert,
-  Button,
-  buttonClass,
-  Card,
-  cx,
-  describedBy,
-  Eyebrow,
-  Field,
-  FieldError,
-  inputClass,
-  LanguageSwitch,
-  linkClass,
-} from "@/components/ui";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Alert, Button, Card, Eyebrow, LanguageSwitch, linkClass } from "@/components/ui";
 import { IconAlert, IconCheck } from "@/components/icons";
-import CountryCombobox from "@/components/CountryCombobox";
+import AboutYouStep from "@/components/registration/AboutYouStep";
+import OrganizationStep from "@/components/registration/OrganizationStep";
+import Review from "@/components/registration/Review";
+import StepProgress from "@/components/registration/StepProgress";
+import TicketStep from "@/components/registration/TicketStep";
+import { emailTaken, uploadWithProgress } from "@/components/registration/api";
+import {
+  EMPTY_FORM,
+  errorsForStep,
+  LAST_STEP,
+  stepOfField,
+  type AppliedPromo,
+  type FormState,
+  type TicketOption,
+} from "@/components/registration/form-state";
+import { useCountryOptions } from "@/components/registration/useCountryOptions";
+import { useTurnstile } from "@/components/registration/useTurnstile";
 import { clearDraft, readDraft, saveDraft } from "@/lib/registration-draft";
 import { preferredLanguage, setSiteLanguage } from "@/lib/site-language";
 import { COPY } from "@/lib/registration-copy";
 import {
-  JOB_FUNCTIONS,
   PASSPORT_MAX_BYTES,
   PASSPORT_MIME_TYPES,
-  PROFESSIONAL_CATEGORIES,
   validateRegistration,
   registrationAgreementErrors,
   type FieldError as FieldErrorCode,
@@ -32,22 +33,13 @@ import {
   type Language,
   type ValidationErrors,
 } from "@/lib/registration-fields";
-import { COUNTRY_CODES, EUROPEAN_VAT_COUNTRIES } from "@/lib/countries";
 import { discountedCents, formatPrice, STUDENT_TICKET_ID } from "@/lib/tickets";
-import { deadlineInVisitorTime, formatDeadline } from "@/lib/deadline-time";
-import { REGISTRATION_CATEGORIES, type RegistrationCategory } from "@/lib/types";
+import { REGISTRATION_CATEGORIES } from "@/lib/types";
 import { EVENT_INFO } from "@/lib/event-info";
 import { shrinkPhoto } from "@/lib/shrink-photo";
 
-export interface TicketOption {
-  id: string;
-  name: { en: string; fr: string };
-  description: { en: string; fr: string };
-  amountCents: number;
-  currency: string;
-  /** When its sale ends (ISO), shown in GMT+1 under the ticket. */
-  availableUntil: string | null;
-}
+// The registration form: what was typed, moving between the three steps, and
+// sending it. The steps themselves are in components/registration.
 
 interface Props {
   tickets: TicketOption[];
@@ -60,116 +52,12 @@ interface Props {
   initialLang?: Language;
 }
 
-interface FormState {
-  category: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  jobTitle: string;
-  phone: string;
-  nationality: string;
-  residenceCountry: string;
-  organization: string;
-  organizationCountry: string;
-  professionalCategory: string;
-  jobFunction: string;
-  invitationLetter: string;
-  foodAllergies: string;
-  ticket: string;
-  vatNumber: string;
-  invoiceId: string;
-  safetyConsent: boolean;
-  shareDetails: string;
-  promoCode: string;
-  studentCode: string;
-  optInOrganizer: boolean;
-  optInSponsors: boolean;
-  website: string; // honeypot — must stay empty
-}
-
-const EMPTY: FormState = {
-  category: "",
-  firstName: "",
-  lastName: "",
-  email: "",
-  jobTitle: "",
-  phone: "",
-  nationality: "",
-  residenceCountry: "",
-  organization: "",
-  organizationCountry: "",
-  professionalCategory: "",
-  jobFunction: "",
-  invitationLetter: "",
-  foodAllergies: "",
-  ticket: "",
-  vatNumber: "",
-  invoiceId: "",
-  safetyConsent: false,
-  shareDetails: "",
-  promoCode: "",
-  studentCode: "",
-  optInOrganizer: false,
-  optInSponsors: false,
-  website: "",
-};
-
 type Phase =
   | { kind: "editing" }
   | { kind: "submitting" }
   | { kind: "uploading"; pct: number }
   | { kind: "redirecting" }
   | { kind: "already_registered" };
-
-// The three steps, and the fields each one asks for — used to check a step
-// before moving on, and to jump back to the step that has an error.
-const STEP_FIELDS: FieldName[][] = [
-  ["category", "firstName", "lastName", "email", "jobTitle", "phone", "nationality", "residenceCountry"],
-  ["organization", "organizationCountry", "professionalCategory", "jobFunction", "invitationLetter", "passport", "foodAllergies"],
-  ["ticket", "promoCode", "studentCode", "vatNumber", "invoiceId", "safetyConsent", "shareDetails", "optInOrganizer", "optInSponsors"],
-];
-const LAST_STEP = STEP_FIELDS.length - 1;
-
-function stepOfField(field: string): number {
-  const i = STEP_FIELDS.findIndex((fields) => fields.includes(field as FieldName));
-  return i === -1 ? LAST_STEP : i;
-}
-
-function errorsForStep(all: ValidationErrors, step: number): ValidationErrors {
-  const out: ValidationErrors = {};
-  for (const f of STEP_FIELDS[step]) if (all[f]) out[f] = all[f];
-  return out;
-}
-
-// Supabase signed upload: PUT multipart to the signed URL. XHR (not fetch)
-// so we can show progress on slow connections.
-function uploadWithProgress(url: string, blob: Blob, onProgress: (pct: number) => void) {
-  return new Promise<void>((resolve, reject) => {
-    const body = new FormData();
-    body.append("cacheControl", "3600");
-    body.append("", blob);
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", url);
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
-    };
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`upload ${xhr.status}`)));
-    xhr.onerror = () => reject(new Error("upload network error"));
-    xhr.timeout = 120_000;
-    xhr.ontimeout = () => reject(new Error("upload timeout"));
-    xhr.send(body);
-  });
-}
-
-declare global {
-  interface Window {
-    turnstile?: {
-      render: (el: HTMLElement, opts: Record<string, unknown>) => string;
-      reset: (id?: string) => void;
-      remove: (id?: string) => void;
-    };
-  }
-}
 
 /** The page address doesn't change while the form is open, so there's nothing to listen to. */
 const subscribeToNothing = () => () => {};
@@ -194,7 +82,7 @@ export default function RegistrationForm({
   const [lang, setLang] = useState<Language>("en");
   const t = COPY[lang];
   const [form, setForm] = useState<FormState>(() => ({
-    ...EMPTY,
+    ...EMPTY_FORM,
     ticket: tickets.length === 1 ? tickets[0].id : "",
   }));
   const [passportFile, setPassportFile] = useState<File | null>(null);
@@ -208,7 +96,7 @@ export default function RegistrationForm({
   // True when answers from an earlier visit were restored ("Welcome back").
   const [resumed, setResumed] = useState(false);
   // A promo code the server has confirmed (shown as a discount before payment).
-  const [appliedPromo, setAppliedPromo] = useState<{ code: string; percentOff: number } | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<AppliedPromo | null>(null);
   const [checkingPromo, setCheckingPromo] = useState(false);
   const [checkingEmail, setCheckingEmail] = useState(false);
   // The email as typed right now, for answers that arrive after it changed.
@@ -219,12 +107,11 @@ export default function RegistrationForm({
   // Set once the visitor changes something, so the empty form on first
   // load never overwrites a saved draft before it's restored.
   const dirty = useRef(false);
-  const [countryOptions, setCountryOptions] = useState<{ code: string; name: string }[]>([]);
+  const countryOptions = useCountryOptions(lang);
   const submissionId = useRef<string>("");
-  const turnstileToken = useRef<string>("");
-  const turnstileWidget = useRef<string | undefined>(undefined);
-  const turnstileEl = useRef<HTMLDivElement>(null);
   const formTop = useRef<HTMLDivElement>(null);
+  // The spam check sits on the last step.
+  const { boxRef: turnstileBox, getToken: turnstileToken, resetToken: resetTurnstile } = useTurnstile(turnstileSiteKey, step === LAST_STEP);
 
   // Language: the link's ?lang=, else the saved choice, else the phone's
   // language (French → fr).
@@ -274,7 +161,7 @@ export default function RegistrationForm({
     clearDraft();
     dirty.current = false;
     submissionId.current = "";
-    setForm({ ...EMPTY, ticket: tickets.length === 1 ? tickets[0].id : "" });
+    setForm({ ...EMPTY_FORM, ticket: tickets.length === 1 ? tickets[0].id : "" });
     setPassportFile(null);
     setErrors({});
     setBanner("");
@@ -311,47 +198,6 @@ export default function RegistrationForm({
     if (!dirty.current) return;
     saveDraft({ form: { ...form, website: "" }, step, id: submissionId.current || undefined });
   }, [form, step]);
-
-  // Country names in the visitor's language. Built after hydration because
-  // the server's and the browser's country-name data can differ slightly.
-  useEffect(() => {
-    const names = new Intl.DisplayNames([lang], { type: "region" });
-    const list = COUNTRY_CODES.map((code) => ({ code, name: names.of(code) ?? code }));
-    list.sort((a, b) => a.name.localeCompare(b.name, lang));
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- derived from a browser API
-    setCountryOptions(list);
-  }, [lang]);
-
-  // Cloudflare Turnstile spam check (only if a site key is configured).
-  useEffect(() => {
-    if (!turnstileSiteKey || step !== LAST_STEP || !turnstileEl.current) return;
-    const el = turnstileEl.current;
-    const render = () => {
-      if (!window.turnstile || turnstileWidget.current !== undefined) return;
-      turnstileWidget.current = window.turnstile.render(el, {
-        sitekey: turnstileSiteKey,
-        callback: (token: string) => (turnstileToken.current = token),
-        "expired-callback": () => (turnstileToken.current = ""),
-        "error-callback": () => (turnstileToken.current = ""),
-      });
-    };
-    // The widget lives on the last step; forget it when leaving that step.
-    const cleanup = () => {
-      if (turnstileWidget.current !== undefined) window.turnstile?.remove(turnstileWidget.current);
-      turnstileWidget.current = undefined;
-      turnstileToken.current = "";
-    };
-    if (window.turnstile) {
-      render();
-      return cleanup;
-    }
-    const script = document.createElement("script");
-    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-    script.async = true;
-    script.onload = render;
-    document.head.appendChild(script);
-    return cleanup;
-  }, [turnstileSiteKey, step]);
 
   function chooseLang(next: Language) {
     setLang(next);
@@ -420,7 +266,6 @@ export default function RegistrationForm({
     applyPromo();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when reaching the ticket step
   }, [step]);
-  const vatRequired = EUROPEAN_VAT_COUNTRIES.has(form.organizationCountry);
   const busy = phase.kind !== "editing" && phase.kind !== "already_registered";
 
   const payload = useMemo(
@@ -456,24 +301,6 @@ export default function RegistrationForm({
     setErrors(errs);
     setBanner(t.errors.summary);
     scrollToFirstError(errs);
-  }
-
-  // One registration per email: ask the server before leaving step 1, so
-  // nobody fills in the whole form to find out at the end. null = couldn't
-  // check (the server checks again when the form is sent).
-  async function emailTaken(email: string): Promise<boolean | null> {
-    try {
-      const res = await fetch("/api/register/check-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!res.ok) return null;
-      return (await res.json()).taken === true;
-    } catch {
-      return null;
-    }
   }
 
   async function handleNext() {
@@ -530,7 +357,7 @@ export default function RegistrationForm({
         body: JSON.stringify({
           ...payload,
           id: submissionId.current,
-          turnstileToken: turnstileToken.current,
+          turnstileToken: turnstileToken(),
         }),
         signal: AbortSignal.timeout(45_000),
       });
@@ -540,11 +367,7 @@ export default function RegistrationForm({
       setBanner(t.errors.network);
       return;
     } finally {
-      // A Turnstile token can only be used once.
-      if (turnstileSiteKey && window.turnstile) {
-        turnstileToken.current = "";
-        window.turnstile.reset(turnstileWidget.current);
-      }
+      resetTurnstile();
     }
 
     if (!res.ok) {
@@ -619,13 +442,9 @@ export default function RegistrationForm({
     return code ? t.errors[code] : undefined;
   };
 
-  const privacyToken = "{privacy}";
   const missingAgreement = Object.keys(registrationAgreementErrors({ ...form }))[0];
   const agreementsComplete = !missingAgreement;
-  const [consentBefore, consentAfter] = t.fields.safetyConsent(privacyToken).split(privacyToken);
-  const privacyLabel = lang === "fr" ? "politique de confidentialité" : "privacy policy";
-  // Our own /privacy page opens in the form's language.
-  const privacyHref = privacyPolicyUrl.startsWith("/") ? `${privacyPolicyUrl}?lang=${lang}` : privacyPolicyUrl;
+  const stepProps = { t, form, update, err };
 
   // Format problems (email, phone…) show as soon as the visitor leaves a
   // field. "Required" waits for Continue, so a new form isn't covered in red.
@@ -722,261 +541,25 @@ export default function RegistrationForm({
 
               {/* Keyed by step so each step fades in. */}
               <div key={step} className="space-y-6 transition-opacity duration-150 starting:opacity-0">
-                {step === 0 && (
-                  <Section title={t.sections.you}>
-                    <RadioGroup
-                      name="category"
-                      label={t.fields.category}
-                      hint={t.fields.categoryHint}
-                      value={form.category}
-                      onChange={(v) => update("category", v)}
-                      options={REGISTRATION_CATEGORIES.map((c) => ({ value: c, label: t.categories[c] }))}
-                      error={err("category")}
-                      columns
-                    />
-                    <div className="grid gap-5 sm:grid-cols-2">
-                      <TextField name="firstName" label={t.fields.firstName} value={form.firstName} onChange={(v) => update("firstName", v)} error={err("firstName")} autoComplete="given-name" />
-                      <TextField name="lastName" label={t.fields.lastName} value={form.lastName} onChange={(v) => update("lastName", v)} error={err("lastName")} autoComplete="family-name" />
-                    </div>
-                    <TextField name="email" type="email" label={t.fields.email} hint={t.fields.emailHint} value={form.email} onChange={(v) => update("email", v)} onBlur={() => checkField("email")} error={err("email")} autoComplete="email" inputMode="email" />
-                    <TextField name="jobTitle" label={t.fields.jobTitle} value={form.jobTitle} onChange={(v) => update("jobTitle", v)} error={err("jobTitle")} autoComplete="organization-title" />
-                    <TextField name="phone" type="tel" label={t.fields.phone} hint={t.fields.phoneHint} value={form.phone} onChange={(v) => update("phone", v)} onBlur={() => checkField("phone")} error={err("phone")} autoComplete="tel" inputMode="tel" />
-                    <div className="grid gap-5 sm:grid-cols-2">
-                      <CountryField name="nationality" label={t.fields.nationality} value={form.nationality} onChange={(v) => update("nationality", v)} options={countryOptions} placeholder={t.selectPlaceholder} noMatch={t.noCountry} error={err("nationality")} />
-                      <CountryField name="residenceCountry" label={t.fields.residenceCountry} hint={t.fields.residenceHint} value={form.residenceCountry} onChange={(v) => update("residenceCountry", v)} options={countryOptions} placeholder={t.selectPlaceholder} noMatch={t.noCountry} error={err("residenceCountry")} autoComplete="country" />
-                    </div>
-                  </Section>
-                )}
+                {step === 0 && <AboutYouStep {...stepProps} checkField={checkField} countryOptions={countryOptions} />}
 
                 {step === 1 && (
-                  <>
-                    <Section title={t.sections.organization}>
-                      <TextField name="organization" label={t.fields.organization} value={form.organization} onChange={(v) => update("organization", v)} error={err("organization")} autoComplete="organization" />
-                      <CountryField name="organizationCountry" label={t.fields.organizationCountry} value={form.organizationCountry} onChange={(v) => update("organizationCountry", v)} options={countryOptions} placeholder={t.selectPlaceholder} noMatch={t.noCountry} error={err("organizationCountry")} />
-                      <RadioGroup
-                        name="professionalCategory"
-                        label={t.fields.professionalCategory}
-                        value={form.professionalCategory}
-                        onChange={(v) => update("professionalCategory", v)}
-                        options={PROFESSIONAL_CATEGORIES.map((c) => ({ value: c, label: t.professionalCategories[c] }))}
-                        error={err("professionalCategory")}
-                        columns
-                      />
-                      <RadioGroup
-                        name="jobFunction"
-                        label={t.fields.jobFunction}
-                        value={form.jobFunction}
-                        onChange={(v) => update("jobFunction", v)}
-                        options={JOB_FUNCTIONS.map((c) => ({ value: c, label: t.jobFunctions[c] }))}
-                        error={err("jobFunction")}
-                      />
-                    </Section>
-
-                    <Section title={t.sections.travel}>
-                      <RadioGroup
-                        name="invitationLetter"
-                        label={t.fields.invitationLetter}
-                        value={form.invitationLetter}
-                        onChange={(v) => update("invitationLetter", v)}
-                        options={[
-                          { value: "yes", label: t.yes },
-                          { value: "no", label: t.no },
-                        ]}
-                        error={err("invitationLetter")}
-                        inline
-                      />
-                      <Field id="field-passport" as="div" label={t.fields.passport} required hint={t.fields.passportHint} error={err("passport")}>
-                        <div className="flex flex-wrap items-center gap-3">
-                          <label className={buttonClass("outline", "md", "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue")}>
-                            {t.fields.passportChoose}
-                            <input
-                              id="field-passport"
-                              type="file"
-                              accept={PASSPORT_MIME_TYPES.join(",")}
-                              className="sr-only"
-                              onChange={(e) => void onPassportChange(e.target.files?.[0] ?? null)}
-                              aria-describedby={describedBy("field-passport", { hint: true, error: err("passport") })}
-                            />
-                          </label>
-                          {passportFile && (
-                            <span className="flex min-w-0 items-center gap-2 text-sm text-ink-2">
-                              <span className="max-w-56 truncate">{passportFile.name}</span>
-                              <span className="text-ink-3">({(passportFile.size / 1_048_576).toFixed(1)} MB)</span>
-                              <Button variant="ghost" size="sm" onClick={() => void onPassportChange(null)}>
-                                {t.fields.passportRemove}
-                              </Button>
-                            </span>
-                          )}
-                        </div>
-                      </Field>
-                      <Field id="field-foodAllergies" label={t.fields.foodAllergies} required hint={t.fields.foodAllergiesHint} error={err("foodAllergies")}>
-                        <textarea
-                          id="field-foodAllergies"
-                          rows={2}
-                          maxLength={500}
-                          className={inputClass(!!err("foodAllergies"))}
-                          value={form.foodAllergies}
-                          onChange={(e) => update("foodAllergies", e.target.value)}
-                          aria-invalid={!!err("foodAllergies")}
-                          aria-describedby={describedBy("field-foodAllergies", { hint: true, error: err("foodAllergies") })}
-                        />
-                      </Field>
-                    </Section>
-                  </>
+                  <OrganizationStep {...stepProps} countryOptions={countryOptions} passportFile={passportFile} onPassportChange={onPassportChange} />
                 )}
 
                 {step === LAST_STEP && (
                   <>
-                    <Section title={t.sections.ticket}>
-                      <fieldset id="field-ticket" className="space-y-3" aria-describedby={err("ticket") ? "field-ticket-error" : undefined}>
-                        <legend className="mb-2 text-sm font-semibold text-ink">{t.fields.ticket}</legend>
-                        {tickets.map((tk) => {
-                          const checked = form.ticket === tk.id;
-                          const localUntil = inBrowser && tk.availableUntil ? deadlineInVisitorTime(tk.availableUntil, lang) : null;
-                          return (
-                            <label
-                              key={tk.id}
-                              className={cx(
-                                "flex cursor-pointer items-start justify-between gap-4 rounded-md border bg-surface p-4 transition-colors duration-150 has-[:focus-visible]:border-blue has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-blue",
-                                checked ? "border-blue ring-1 ring-blue" : "border-line-strong hover:border-ink-3 hover:bg-canvas"
-                              )}
-                            >
-                              <span className="flex items-start gap-3">
-                                <input
-                                  type="radio"
-                                  name="ticket"
-                                  value={tk.id}
-                                  checked={checked}
-                                  onChange={() => update("ticket", tk.id)}
-                                  className="mt-0.5 h-5 w-5 shrink-0 focus-visible:outline-none"
-                                />
-                                <span>
-                                  <span className="block font-semibold text-ink">{tk.name[lang]}</span>
-                                  {tk.description[lang] && <span className="block text-sm text-ink-3">{tk.description[lang]}</span>}
-                                  {tk.availableUntil && (
-                                    <span className="mt-1 block text-sm text-ink-2">
-                                      {t.fields.ticketUntil(formatDeadline(tk.availableUntil, lang))}
-                                      {localUntil && <span className="text-ink-3"> {t.fields.ticketUntilLocal(localUntil)}</span>}
-                                    </span>
-                                  )}
-                                </span>
-                              </span>
-                              <span className="font-display text-lg font-bold whitespace-nowrap text-blue">
-                                {formatPrice(tk.amountCents, tk.currency, lang)}
-                              </span>
-                            </label>
-                          );
-                        })}
-                        {err("ticket") && <FieldError id="field-ticket-error">{err("ticket")}</FieldError>}
-                      </fieldset>
-                      {form.ticket === STUDENT_TICKET_ID ? (
-                        <Field id="field-studentCode" label={t.fields.studentCode} required hint={t.fields.studentCodeHint} error={err("studentCode")}>
-                          <input
-                            id="field-studentCode"
-                            className={inputClass(!!err("studentCode"), "font-mono uppercase")}
-                            value={form.studentCode}
-                            onChange={(e) => update("studentCode", e.target.value.toUpperCase())}
-                            autoComplete="off"
-                            autoCapitalize="characters"
-                            spellCheck={false}
-                            maxLength={20}
-                            required
-                            aria-invalid={!!err("studentCode")}
-                            aria-describedby={describedBy("field-studentCode", { hint: true, error: err("studentCode") })}
-                          />
-                          <p className="mt-2 text-sm text-ink-3">{t.fields.studentDelegate}</p>
-                        </Field>
-                      ) : (
-                      <Field id="field-promoCode" label={t.fields.promoCode} optionalLabel={t.optional} hint={appliedPromo ? undefined : t.fields.promoHint} error={err("promoCode")}>
-                        {appliedPromo ? (
-                          <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-success bg-surface px-4 py-3">
-                            <span className="flex items-center gap-2 text-base font-semibold text-success">
-                              <IconCheck className="h-5 w-5 shrink-0" />
-                              {t.promo.applied(appliedPromo.code, appliedPromo.percentOff)}
-                            </span>
-                            <Button variant="ghost" size="sm" onClick={removePromo}>
-                              {t.promo.remove}
-                            </Button>
-                          </div>
-                        ) : (
-                          <div className="flex gap-2">
-                            <input
-                              id="field-promoCode"
-                              className={inputClass(!!err("promoCode"), "font-mono uppercase")}
-                              value={form.promoCode}
-                              onChange={(e) => update("promoCode", e.target.value.toUpperCase())}
-                              onKeyDown={(e) => {
-                                // Enter applies the code rather than submitting the form.
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  applyPromo();
-                                }
-                              }}
-                              autoComplete="off"
-                              autoCapitalize="characters"
-                              spellCheck={false}
-                              maxLength={40}
-                              aria-invalid={!!err("promoCode")}
-                              aria-describedby={describedBy("field-promoCode", { hint: true, error: err("promoCode") })}
-                            />
-                            <Button variant="outline" className="shrink-0" onClick={() => applyPromo()} loading={checkingPromo} disabled={!form.promoCode.trim()}>
-                              {checkingPromo ? t.promo.checking : t.promo.apply}
-                            </Button>
-                          </div>
-                        )}
-                      </Field>
-                      )}
-                      <div className="grid gap-5 sm:grid-cols-2">
-                        <TextField
-                          name="vatNumber"
-                          label={t.fields.vatNumber}
-                          optionalLabel={vatRequired ? undefined : t.optional}
-                          hint={vatRequired ? t.fields.vatRequiredHint : t.fields.vatHint}
-                          value={form.vatNumber}
-                          onChange={(v) => update("vatNumber", v)}
-                          error={err("vatNumber")}
-                        />
-                        <TextField name="invoiceId" label={t.fields.invoiceId} optionalLabel={t.optional} value={form.invoiceId} onChange={(v) => update("invoiceId", v)} error={err("invoiceId")} />
-                      </div>
-                    </Section>
-
-                    <Section title={t.sections.agreements}>
-                      <div id="field-safetyConsent" className="space-y-1.5">
-                        <Checkbox required checked={form.safetyConsent} onChange={(v) => update("safetyConsent", v)} invalid={!!err("safetyConsent")} describedBy="field-safetyConsent-error">
-                          {consentBefore}
-                          <a href={privacyHref} target="_blank" rel="noopener noreferrer" className={linkClass}>
-                            {privacyLabel}
-                          </a>
-                          {consentAfter}
-                        </Checkbox>
-                        {err("safetyConsent") && <FieldError id="field-safetyConsent-error">{err("safetyConsent")}</FieldError>}
-                      </div>
-                      <RadioGroup
-                        name="shareDetails"
-                        label={t.fields.shareDetails}
-                        hint={t.fields.shareDetailsHint}
-                        value={form.shareDetails}
-                        onChange={(v) => update("shareDetails", v)}
-                        options={[
-                          { value: "yes", label: t.shareYes },
-                          { value: "no", label: t.shareNo },
-                        ]}
-                        error={err("shareDetails")}
-                        columns
-                      />
-                      <div id="field-optInOrganizer" className="space-y-1.5">
-                        <Checkbox required checked={form.optInOrganizer} onChange={(v) => update("optInOrganizer", v)} invalid={!!err("optInOrganizer")} describedBy="field-optInOrganizer-error">
-                          {t.fields.optInOrganizer}
-                        </Checkbox>
-                        {err("optInOrganizer") && <FieldError id="field-optInOrganizer-error">{err("optInOrganizer")}</FieldError>}
-                      </div>
-                      <div id="field-optInSponsors" className="space-y-1.5">
-                        <Checkbox required checked={form.optInSponsors} onChange={(v) => update("optInSponsors", v)} invalid={!!err("optInSponsors")} describedBy="field-optInSponsors-error">
-                          {t.fields.optInSponsors}
-                        </Checkbox>
-                        {err("optInSponsors") && <FieldError id="field-optInSponsors-error">{err("optInSponsors")}</FieldError>}
-                      </div>
-                    </Section>
+                    <TicketStep
+                      {...stepProps}
+                      lang={lang}
+                      tickets={tickets}
+                      inBrowser={inBrowser}
+                      appliedPromo={appliedPromo}
+                      checkingPromo={checkingPromo}
+                      applyPromo={() => applyPromo()}
+                      removePromo={removePromo}
+                      privacyPolicyUrl={privacyPolicyUrl}
+                    />
 
                     <Review t={t} lang={lang} form={form} ticket={selectedTicket} promo={appliedPromo} priceCents={priceCents} onEdit={goToStep} />
                   </>
@@ -991,7 +574,7 @@ export default function RegistrationForm({
                 </label>
               </div>
 
-              {step === LAST_STEP && turnstileSiteKey && <div ref={turnstileEl} className="min-h-16" />}
+              {step === LAST_STEP && turnstileSiteKey && <div ref={turnstileBox} className="min-h-16" />}
 
               {step < LAST_STEP ? (
                 <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
@@ -1048,342 +631,5 @@ export default function RegistrationForm({
         )}
       </div>
     </main>
-  );
-}
-
-// ---------- step progress + review ----------
-
-function StepProgress({
-  labels,
-  current,
-  stepOf,
-  onJump,
-}: {
-  labels: readonly string[];
-  current: number;
-  stepOf: (n: number, total: number) => string;
-  onJump: (step: number) => void;
-}) {
-  return (
-    <nav aria-label={stepOf(current + 1, labels.length)} className="space-y-3">
-      <div className="flex items-center justify-between gap-4 text-sm">
-        <span className="text-xs font-semibold uppercase tracking-wider text-gold-ink">{stepOf(current + 1, labels.length)}</span>
-        <span className="font-semibold text-ink sm:hidden">{labels[current]}</span>
-      </div>
-      <ol className="grid gap-2" style={{ gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))` }}>
-        {labels.map((label, i) => {
-          const done = i < current;
-          const active = i === current;
-          return (
-            <li key={label}>
-              <button
-                type="button"
-                onClick={() => done && onJump(i)}
-                disabled={!done}
-                aria-current={active ? "step" : undefined}
-                aria-label={label}
-                className="group block w-full rounded-sm py-1 text-left disabled:cursor-default"
-              >
-                <span
-                  className={cx(
-                    "block h-1.5 rounded-sm transition-colors duration-150",
-                    done ? "bg-gold group-hover:bg-gold-hover" : active ? "bg-blue" : "bg-line"
-                  )}
-                />
-                <span
-                  className={cx(
-                    "mt-2 hidden items-center gap-2 text-sm font-semibold sm:flex",
-                    active ? "text-ink" : done ? "text-ink-2 group-hover:text-ink group-hover:underline" : "text-ink-3"
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cx(
-                      "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs",
-                      done ? "bg-gold text-blue" : active ? "bg-blue text-white" : "border border-line-strong text-ink-3"
-                    )}
-                  >
-                    {done ? <IconCheck className="h-3 w-3" /> : i + 1}
-                  </span>
-                  {label}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  );
-}
-
-function Review({
-  t,
-  lang,
-  form,
-  ticket,
-  promo,
-  priceCents,
-  onEdit,
-}: {
-  t: (typeof COPY)[Language];
-  lang: Language;
-  form: FormState;
-  ticket: TicketOption | undefined;
-  promo: { code: string; percentOff: number } | null;
-  priceCents: number | null;
-  onEdit: (step: number) => void;
-}) {
-  const rows: { label: string; value: string; step: number }[] = [
-    {
-      label: t.fields.category,
-      // Students are registered as Delegates (the server does the same).
-      value: t.categories[(ticket?.id === STUDENT_TICKET_ID ? "delegate" : form.category) as RegistrationCategory] ?? "",
-      step: 0,
-    },
-    { label: t.review.name, value: `${form.firstName} ${form.lastName}`.trim(), step: 0 },
-    { label: t.review.email, value: form.email, step: 0 },
-    { label: t.review.organization, value: [form.jobTitle, form.organization].filter(Boolean).join(" · "), step: 1 },
-  ];
-  return (
-    <Card className="space-y-4 p-5 sm:p-6">
-      <h2 className="font-display text-xl font-bold text-blue">{t.review.title}</h2>
-      <dl className="divide-y divide-line">
-        {/* Label above the value, Edit on the right: a long email address
-            (no spaces to wrap at) breaks inside its column instead of
-            pushing the row off the screen on phones. */}
-        {rows.map((r) => (
-          <div key={r.label} className="flex items-center gap-3 py-2.5">
-            <div className="min-w-0 flex-1">
-              <dt className="text-sm text-ink-3">{r.label}</dt>
-              <dd className={cx("font-medium text-ink [overflow-wrap:anywhere]", !r.value && "font-normal text-ink-3")}>
-                {r.value || t.review.empty}
-              </dd>
-            </div>
-            <Button variant="ghost" size="sm" className="shrink-0" onClick={() => onEdit(r.step)} aria-label={`${t.review.edit}: ${r.label}`}>
-              {t.review.edit}
-            </Button>
-          </div>
-        ))}
-      </dl>
-      <div className="on-dark flex items-end justify-between gap-4 rounded-md bg-blue px-5 py-4 text-white">
-        <div>
-          <div className="text-xs font-semibold uppercase tracking-wider text-white/65">{t.review.total}</div>
-          <div className="text-sm text-white/80">{ticket ? ticket.name[lang] : t.review.noTicket}</div>
-          {ticket && promo && (
-            <div className="text-sm text-gold">
-              {t.review.discount} {promo.code} (−{promo.percentOff}%)
-            </div>
-          )}
-        </div>
-        {ticket && priceCents !== null && (
-          <div className="text-right">
-            {promo && <div className="text-sm text-white/65 line-through">{formatPrice(ticket.amountCents, ticket.currency, lang)}</div>}
-            <div className="font-display text-2xl font-bold">{priceCents === 0 ? t.promo.free : formatPrice(priceCents, ticket.currency, lang)}</div>
-          </div>
-        )}
-      </div>
-    </Card>
-  );
-}
-
-// ---------- small presentational helpers ----------
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Card className="space-y-5 p-5 sm:p-6">
-      <h2 className="font-display text-xl font-bold text-blue">{title}</h2>
-      {children}
-    </Card>
-  );
-}
-
-function TextField({
-  name,
-  label,
-  value,
-  onChange,
-  onBlur,
-  error,
-  hint,
-  optionalLabel,
-  type = "text",
-  autoComplete,
-  inputMode,
-}: {
-  name: string;
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  onBlur?: () => void;
-  error?: string;
-  hint?: string;
-  optionalLabel?: string;
-  type?: string;
-  autoComplete?: string;
-  inputMode?: "email" | "tel" | "text";
-}) {
-  const id = `field-${name}`;
-  return (
-    <Field id={id} label={label} optionalLabel={optionalLabel} required={!optionalLabel} hint={hint} error={error}>
-      <input
-        id={id}
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={onBlur}
-        autoComplete={autoComplete}
-        inputMode={inputMode}
-        className={inputClass(!!error)}
-        aria-invalid={!!error}
-        aria-describedby={describedBy(id, { hint, error })}
-        required={!optionalLabel}
-      />
-    </Field>
-  );
-}
-
-function CountryField({
-  name,
-  label,
-  value,
-  onChange,
-  options,
-  placeholder,
-  noMatch,
-  error,
-  hint,
-  autoComplete,
-}: {
-  name: string;
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  options: { code: string; name: string }[];
-  placeholder: string;
-  noMatch: (query: string) => string;
-  error?: string;
-  hint?: string;
-  autoComplete?: string;
-}) {
-  const id = `field-${name}`;
-  return (
-    <Field id={id} label={label} required hint={hint} error={error}>
-      <CountryCombobox
-        id={id}
-        value={value}
-        onChange={onChange}
-        options={options}
-        placeholder={placeholder}
-        noMatch={noMatch}
-        invalid={!!error}
-        describedBy={describedBy(id, { hint, error })}
-        autoComplete={autoComplete === "country" ? "country-name" : undefined}
-      />
-    </Field>
-  );
-}
-
-function RadioGroup({
-  name,
-  label,
-  value,
-  onChange,
-  options,
-  error,
-  hint,
-  inline,
-  columns,
-}: {
-  name: string;
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  options: { value: string; label: string }[];
-  error?: string;
-  hint?: string;
-  inline?: boolean;
-  columns?: boolean;
-}) {
-  return (
-    <fieldset id={`field-${name}`} className="space-y-2" aria-describedby={describedBy(`field-${name}`, { hint, error })}>
-      <legend className="mb-1.5 text-sm font-semibold text-ink">
-        {label}
-        <span className="ml-0.5 text-gold-ink" aria-hidden="true">
-          *
-        </span>
-      </legend>
-      {hint && (
-        <p id={`field-${name}-hint`} className="-mt-1 text-sm text-ink-3">
-          {hint}
-        </p>
-      )}
-      <div className={inline ? "flex flex-wrap gap-2" : columns ? "grid gap-2 sm:grid-cols-2" : "grid gap-2"}>
-        {options.map((o) => {
-          const checked = value === o.value;
-          return (
-            <label
-              key={o.value}
-              className={cx(
-                "flex min-h-12 cursor-pointer items-center gap-3 rounded-md border bg-surface px-4 py-2.5 text-base transition-colors duration-150 has-[:focus-visible]:border-blue has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-blue",
-                checked ? "border-ink text-ink ring-1 ring-ink" : error ? "border-danger text-ink-2" : "border-line-strong text-ink-2 hover:border-ink-3 hover:bg-canvas",
-                inline && "min-w-28"
-              )}
-            >
-              <input
-                type="radio"
-                required
-                name={name}
-                value={o.value}
-                checked={checked}
-                onChange={() => onChange(o.value)}
-                className="h-5 w-5 shrink-0 focus-visible:outline-none"
-              />
-              {o.label}
-            </label>
-          );
-        })}
-      </div>
-      {error && <FieldError id={`field-${name}-error`}>{error}</FieldError>}
-    </fieldset>
-  );
-}
-
-function Checkbox({
-  checked,
-  onChange,
-  children,
-  invalid,
-  describedBy,
-  required,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  children: ReactNode;
-  invalid?: boolean;
-  describedBy?: string;
-  /** Shows the gold * like other required fields. */
-  required?: boolean;
-}) {
-  return (
-    <label className="flex cursor-pointer items-start gap-3 py-1 text-base leading-snug text-ink-2">
-      <input
-        type="checkbox"
-        required={required}
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className={cx("mt-0.5 h-5 w-5 shrink-0", invalid && "outline-2 outline-offset-1 outline-danger")}
-        aria-invalid={invalid || undefined}
-        aria-describedby={invalid ? describedBy : undefined}
-        aria-required={required || undefined}
-      />
-      <span>
-        {children}
-        {required && (
-          <span className="ml-0.5 text-gold-ink" aria-hidden="true">
-            *
-          </span>
-        )}
-      </span>
-    </label>
   );
 }

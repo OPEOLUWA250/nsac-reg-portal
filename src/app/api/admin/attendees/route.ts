@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { adminRoute } from "@/lib/server/admin-auth";
 import { describeError } from "@/lib/describe-error";
+import { isUuid } from "@/lib/formats";
 import { sendCategoryChangeNotice } from "@/lib/attendee-service";
 import { ATTENDEE_ROLES, isAttendeeRole, type Attendee } from "@/lib/types";
 import { logActivity } from "@/lib/server/activity-log";
@@ -40,7 +41,7 @@ export const PATCH = adminRoute(async (req: NextRequest, _context, session) => {
   const body = await req.json().catch(() => null);
   const id = typeof body?.id === "string" ? body.id : "";
   const role = typeof body?.role === "string" ? body.role.trim().toLowerCase() : "";
-  if (!/^[0-9a-f-]{36}$/i.test(id)) {
+  if (!isUuid(id)) {
     return NextResponse.json({ error: "Missing registration id." }, { status: 400 });
   }
   if (!isAttendeeRole(role)) {
@@ -96,7 +97,7 @@ export const DELETE = adminRoute(async (req: NextRequest, _context, session) => 
   if (all && req.nextUrl.searchParams.get("confirm") !== "DELETE") {
     return NextResponse.json({ error: "Type DELETE to confirm deleting every registration." }, { status: 400 });
   }
-  if (!all && !(id && /^[0-9a-f-]{36}$/i.test(id))) {
+  if (!all && !isUuid(id)) {
     return NextResponse.json({ error: "Missing registration id." }, { status: 400 });
   }
 

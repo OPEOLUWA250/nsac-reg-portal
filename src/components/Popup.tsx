@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import { Button, inputClass } from "@/components/ui";
 import { IconAlert, IconClose, IconInfo } from "@/components/icons";
+import { useModalDialog } from "@/components/useModalDialog";
 
 // The site's own pop-up, in place of the browser's alert(), confirm() and
 // prompt(), which look like system warnings and can't be styled. A page calls
@@ -65,27 +66,16 @@ function PopupDialog({
   copyText,
   onDone,
 }: PopupOptions & { kind: Open["kind"]; onDone: (ok: boolean) => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const main = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const copy = useRef<HTMLInputElement>(null);
   const id = useId();
 
-  useEffect(() => {
-    const element = dialog.current!;
-    const previous = document.activeElement as HTMLElement | null;
-    const overflow = document.documentElement.style.overflow;
-    element.showModal();
+  const dialog = useModalDialog(() => {
     // Something risky starts on Cancel; a notice or a question on its main button.
     if (copyText) copy.current?.select();
     else (tone === "danger" && kind === "confirm" ? cancel : main).current?.focus();
-    document.documentElement.style.overflow = "hidden";
-    return () => {
-      element.close();
-      document.documentElement.style.overflow = overflow;
-      if (previous?.isConnected) previous.focus();
-    };
-  }, [copyText, kind, tone]);
+  });
 
   const danger = tone === "danger";
   return (

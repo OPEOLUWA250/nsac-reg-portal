@@ -1,10 +1,11 @@
 import { EVENT_INFO } from "@/lib/event-info";
 import type { Attendee } from "@/lib/types";
+import { isEmail } from "@/lib/formats";
 
 // Visa invitation letters: what an admin fills in before sending one (from
 // the dashboard, never automatically) and the wording of the letter, in
 // English or French. The PDF is drawn by src/lib/server/invitation-letter-pdf.ts
-// and emailed by sendInvitationLetterEmail (src/lib/email.ts).
+// and emailed by sendInvitationLetterEmail (src/lib/email).
 
 export type LetterLanguage = "en" | "fr";
 
@@ -26,7 +27,6 @@ export const LETTER_LIMITS = { email: 254, name: 100, title: 120, passport: 20 }
 
 export type LetterFieldErrors = Partial<Record<keyof LetterInput, string>>;
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const text = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
 
 export function parseLetterInput(body: Record<string, unknown>): { value: LetterInput } | { fields: LetterFieldErrors } {
@@ -39,7 +39,7 @@ export function parseLetterInput(body: Record<string, unknown>): { value: Letter
   const language = body.language === "fr" ? "fr" : body.language === "en" || body.language === undefined ? "en" : null;
 
   if (!senderEmail) fields.senderEmail = "Enter the email address replies should go to.";
-  else if (!EMAIL_RE.test(senderEmail) || senderEmail.length > LETTER_LIMITS.email) fields.senderEmail = "This doesn't look like an email address.";
+  else if (!isEmail(senderEmail)) fields.senderEmail = "This doesn't look like an email address.";
   if (!signatoryName) fields.signatoryName = "Enter the name of the person signing the letter.";
   else if (signatoryName.length > LETTER_LIMITS.name) fields.signatoryName = `Keep it under ${LETTER_LIMITS.name} characters.`;
   if (signatoryTitle.length > LETTER_LIMITS.title) fields.signatoryTitle = `Keep it under ${LETTER_LIMITS.title} characters.`;

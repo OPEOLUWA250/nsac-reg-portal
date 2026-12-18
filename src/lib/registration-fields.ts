@@ -5,6 +5,7 @@
 import { isCountryCode, countryNameEn, EUROPEAN_VAT_COUNTRIES } from "@/lib/countries";
 import { REGISTRATION_CATEGORIES, type RegistrationCategory } from "@/lib/types";
 import { STUDENT_TICKET_ID } from "@/lib/tickets";
+import { isEmail, isUuid } from "@/lib/formats";
 
 export const LANGUAGES = ["en", "fr"] as const;
 
@@ -59,10 +60,7 @@ export const PROMO_CODE_RE = /^[A-Za-z0-9_-]{3,40}$/;
 /** Personal student codes, e.g. STU-7K3QXP (src/lib/student-codes.ts). */
 export const STUDENT_CODE_RE = /^STU-[A-Z0-9]{6}$/;
 
-// Deliberately simple: something@something.tld, no spaces.
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_RE = /^\+?[\d\s().-]{6,}$/;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export type FieldName =
   | "category"
@@ -231,7 +229,7 @@ export function validateRegistration(
 
   if (!email) errors.email = "required";
   else if (email.length > LIMITS.email) errors.email = "too_long";
-  else if (!EMAIL_RE.test(email)) errors.email = "invalid_email";
+  else if (!isEmail(email)) errors.email = "invalid_email";
 
   requireText(errors, "jobTitle", jobTitle, LIMITS.jobTitle);
 
@@ -292,7 +290,7 @@ export function validateRegistration(
 
   if (invoiceId.length > LIMITS.invoiceId) errors.invoiceId = "too_long";
 
-  const badId = !UUID_RE.test(id);
+  const badId = !isUuid(id);
   if (Object.keys(errors).length > 0 || badId || !passport) {
     return { ok: false, errors, badId };
   }

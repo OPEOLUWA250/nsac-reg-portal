@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { Alert, Button, Field, inputClass } from "@/components/ui";
 import { IconAlert, IconClose } from "@/components/icons";
+import { useModalDialog } from "@/components/useModalDialog";
 
 export default function DeleteDialog({ title, children, confirmLabel, confirmation, onConfirm, onClose }: {
   title: string;
@@ -12,27 +13,13 @@ export default function DeleteDialog({ title, children, confirmLabel, confirmati
   onConfirm: () => Promise<void>;
   onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const dialog = useModalDialog(() => cancel.current?.focus());
   const submitting = useRef(false);
   const id = useId();
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    const element = dialog.current!;
-    const previous = document.activeElement as HTMLElement | null;
-    const overflow = document.documentElement.style.overflow;
-    element.showModal();
-    cancel.current?.focus();
-    document.documentElement.style.overflow = "hidden";
-    return () => {
-      element.close();
-      document.documentElement.style.overflow = overflow;
-      if (previous?.isConnected) previous.focus();
-    };
-  }, []);
 
   async function submit() {
     if (submitting.current || (confirmation && typed !== confirmation)) return;

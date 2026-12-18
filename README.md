@@ -149,8 +149,10 @@ scanner (`/checkin`) and an admin dashboard (`/admin`).
    and private storage bucket (`media-accreditation`), created once in the
    Supabase SQL Editor. Admins see the applications in
    **Admin → Media accreditation**; only super admins review them, download
-   the Excel file, or see passport numbers and documents. Passport and press-card files are stored
-   in a private bucket and opened through short-lived download links.
+   the Excel file, or see passport numbers and documents.
+   Passport and press-card files are stored in a private bucket and opened
+   through short-lived download links. Its script:
+   `git checkout 54b2450 -- supabase/migrations`
 
 3. In Stripe → Developers → Webhooks, add
    `https://your-domain.com/api/stripe-webhook` with the events

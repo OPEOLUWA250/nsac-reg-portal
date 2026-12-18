@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isUuid } from "@/lib/formats";
 import { adminRoute } from "@/lib/server/admin-auth";
 import { getPassportFile, passportPicture } from "@/lib/server/passport-file";
 import { describeError } from "@/lib/describe-error";
@@ -44,13 +45,11 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
   return NextResponse.json({ url: data.signedUrl });
 }, { superAdmin: true });
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 // GET ?id= -> the passport as a JPEG (page 1 of a PDF), for the preview in
 // the attendee drawer. Kept only in this admin's browser, briefly.
 export const GET = adminRoute(async (req: NextRequest, _context, session) => {
   const id = req.nextUrl.searchParams.get("id") ?? "";
-  if (!UUID.test(id)) return NextResponse.json({ error: "missing id" }, { status: 400 });
+  if (!isUuid(id)) return NextResponse.json({ error: "missing id" }, { status: 400 });
   try {
     const file = await getPassportFile(id);
     if (!file) return NextResponse.json({ error: "no passport uploaded" }, { status: 404 });

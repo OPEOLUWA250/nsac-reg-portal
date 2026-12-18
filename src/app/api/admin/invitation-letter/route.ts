@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { adminRoute } from "@/lib/server/admin-auth";
 import { describeError } from "@/lib/describe-error";
+import { isMissingColumn } from "@/lib/db-errors";
+import { isUuid } from "@/lib/formats";
 import { buildInvitationLetterEmail, sendInvitationLetterEmail } from "@/lib/email";
 import { buildLetter, letterFilename, parseLetterInput } from "@/lib/invitation-letter";
 import { renderLetterPages, renderLetterPdf } from "@/lib/server/invitation-letter-pdf";
@@ -20,15 +22,11 @@ export const runtime = "nodejs";
 // "preview" returns the email and the letter's pages as pictures; "send"
 // emails the letter as a PDF and records who sent it and when.
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// The sent_at / sent_by columns aren't there yet (the SQL wasn't run).
-const missingColumn = (err: unknown) => ["42703", "PGRST204"].includes((err as { code?: string } | null)?.code ?? "");
-
 export const POST = adminRoute(async (req: NextRequest, _context, session) => {
   const body = await req.json().catch(() => null);
   const id = typeof body?.id === "string" ? body.id : "";
   const action = body?.action;
-  if (!UUID.test(id) || (action !== "preview" && action !== "send")) {
+  if (!isUuid(id) || (action !== "preview" && action !== "send")) {
     return NextResponse.json({ error: "Missing registration or action." }, { status: 400 });
   }
   const parsed = parseLetterInput(body);
@@ -105,11 +103,11 @@ export const POST = adminRoute(async (req: NextRequest, _context, session) => {
     .select("*")
     .maybeSingle();
   if (saveError) {
-    if (!missingColumn(saveError)) console.error(`Invitation letter sent to ${id}, but not recorded: ${describeError(saveError)}`);
+    if (!isMissingColumn(saveError)) console.error(`Invitation letter sent to ${id}, but not recorded: ${describeError(saveError)}`);
     return NextResponse.json({
       sent: true,
       recorded: false,
-      warning: missingColumn(saveError)
+      warning: isMissingColumn(saveError)
         ? "Sent. It isn't marked as sent yet: run the invitation letters SQL in Supabase."
         : "Sent, but it couldn't be marked as sent.",
     });
