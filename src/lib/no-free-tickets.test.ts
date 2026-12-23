@@ -8,7 +8,8 @@ import { fakeTable, type Row } from "@/test-support/fake-table";
 
 const mocks = vi.hoisted(() => ({ rows: [] as Row[], refund: vi.fn(), email: vi.fn() }));
 vi.mock("server-only", () => ({}));
-vi.mock("stripe", () => ({ default: vi.fn(() => ({ refunds: { create: mocks.refund } })) }));
+// A regular function, not an arrow: the code calls `new Stripe(...)`, and Vitest 4 mocks follow JavaScript here.
+vi.mock("stripe", () => ({ default: vi.fn(function () { return { refunds: { create: mocks.refund } }; }) }));
 vi.mock("@/lib/supabase-admin", () => ({ supabaseAdmin: () => ({ from: () => fakeTable(mocks.rows, { unique: ["id", "email"] }) }) }));
 vi.mock("@/lib/student-codes", () => ({ markStudentCodeUsed: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendQrEmail: mocks.email, sendReceiptEmail: vi.fn(), sendCategoryChangeEmail: vi.fn(), sendAdminRegistrationEmail: vi.fn() }));

@@ -8,7 +8,8 @@ const api = vi.hoisted(() => ({
   coupons: { create: vi.fn(), update: vi.fn() },
   promotionCodes: { create: vi.fn(), retrieve: vi.fn(), update: vi.fn(), list: vi.fn() },
 }));
-vi.mock("stripe", () => ({ default: vi.fn(() => api) }));
+// A regular function, not an arrow: the code calls `new Stripe(...)`, and Vitest 4 mocks follow JavaScript here.
+vi.mock("stripe", () => ({ default: vi.fn(function () { return api; }) }));
 vi.mock("@/lib/supabase-admin", () => ({
   supabaseAdmin: vi.fn(() => ({ from: () => ({ update: () => ({ eq: async () => ({}) }) }) })),
 }));
